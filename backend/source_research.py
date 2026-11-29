@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from assistant_pilot import verified_user
 
 CATALOG_URL = "https://api.us.socrata.com/api/catalog/v1"
+TAVILY_URL = "https://api.tavily.com/search"
 BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 WIKIPEDIA_URL = "https://es.wikipedia.org/w/api.php"
 ALLOWED_FIELDS = {"territorio_o_lugar_de_intervencion", "caracteristicas_culturales",
@@ -182,6 +183,28 @@ def normalize_brave(data: dict) -> list[dict]:
     return results
 
 
+def normalize_tavily(data: dict) -> list[dict]:
+    results = []
+    for index, item in enumerate(data.get("results", [])[:5]):
+        if not isinstance(item, dict):
+            continue
+        url = str(item.get("url") or "")
+        if not url.startswith("https://"):
+            continue
+        from urllib.parse import urlsplit
+        results.append({
+            "id": f"tavily-{index+1}",
+            "title": str(item.get("title") or "Resultado web")[:180],
+            "url": url,
+            "publisher": (urlsplit(url).hostname or "Sitio web")[:100],
+            "type": "web_descubrimiento",
+            "evidence_status": "INSUFFICIENT_EVIDENCE",
+            "locator": "Resultado de búsqueda; comprobar documento primario y pasaje antes de citar",
+            "summary": str(item.get("content") or "")[:250],
+        })
+    return results
+
+
 async def research(req: ResearchRequest, authorization: str) -> dict:
     if req.section != "S02" or req.field not in ALLOWED_FIELDS:
         raise HTTPException(422, "La investigación documental se encuentra limitada a S02.")
@@ -216,8 +239,22 @@ async def research(req: ResearchRequest, authorization: str) -> dict:
                 findings += normalize_wikipedia(response.json())
             except (httpx.HTTPError, ValueError, TypeError, KeyError):
                 errors.append("La consulta enciclopédica pública no respondió.")
+        tavily_key = os.environ.get("TAVILY_API_KEY", "").strip()
         key = os.environ.get("BRAVE_SEARCH_API_KEY", "").strip()
-        if req.include_web and key:
+        tavily_ok = False
+        if req.include_web and tavily_key:
+            try:
+                response = await client.post(TAVILY_URL, json={
+                    "query": query, "search_depth": "basic", "max_results": 5,
+                    "include_answer": False, "include_raw_content": False,
+                    "include_images": False, "auto_parameters": False,
+                }, headers={"Authorization": "Bearer " + tavily_key, "Accept": "application/json"})
+                response.raise_for_status()
+                findings += normalize_tavily(response.json())
+                tavily_ok = True
+            except (httpx.HTTPError, ValueError, TypeError, KeyError):
+                errors.append("La búsqueda Tavily no respondió.")
+        if req.include_web and key and not tavily_ok:
             try:
                 response = await client.get(BRAVE_URL, params={"q": query, "count": 5, "country": "co", "search_lang": "es"},
                                             headers={"X-Subscription-Token": key, "Accept": "application/json"})
@@ -232,7 +269,7 @@ async def research(req: ResearchRequest, authorization: str) -> dict:
         "sources": findings, "excluded_for_low_relevance": excluded, "verified_claims": [],
         "evidence_status": "INSUFFICIENT_EVIDENCE",
         "web_enabled": req.include_web,
-        "web_extended_enabled": bool(os.environ.get("BRAVE_SEARCH_API_KEY", "").strip()),
+        "web_extended_enabled": bool(os.environ.get("TAVILY_API_KEY", "").strip() or os.environ.get("BRAVE_SEARCH_API_KEY", "").strip()),
         "web_requested": req.include_web, "errors": errors,
         "note": ("Candidatos cuya descripción menciona el municipio y el tema; "
                  "sin lectura, el documento no demuestra ningún hecho. "
