@@ -217,3 +217,20 @@ def test_staging_guide_propagates_metered_search_policy(monkeypatch):
     )
     assert response.status_code == 401
     assert discovery.await_args.kwargs == {"allow_metered": False}
+
+
+def test_staging_section_review_propagates_metered_search_policy(monkeypatch):
+    import section_review
+    import staging_preview
+    from fastapi.testclient import TestClient
+
+    discovery = AsyncMock(return_value={"sources": [], "errors": [], "web_extended_enabled": False})
+    monkeypatch.setattr(section_review, "verified_user", AsyncMock(return_value="synthetic"))
+    monkeypatch.setattr(section_review, "resolve_territory", AsyncMock(return_value={"status": "NOT_FOUND", "identity": None}))
+    monkeypatch.setattr(section_review, "research", discovery)
+    response = TestClient(staging_preview.app).post(
+        "/assistant/section/review", json=request().model_dump(),
+    )
+    assert response.status_code == 200
+    assert response.json()["web_extended_enabled"] is False
+    assert discovery.await_args.kwargs == {"allow_metered": False}

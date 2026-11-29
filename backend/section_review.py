@@ -162,7 +162,7 @@ def edit_user_contribution(req: SectionReviewRequest, claims: list[dict]) -> dic
             "note": "Aporte docente pendiente de verificación; no constituye evidencia documental."}
 
 
-async def review_section(req: SectionReviewRequest, authorization: str) -> dict:
+async def review_section(req: SectionReviewRequest, authorization: str, *, allow_metered: bool = True) -> dict:
     mapping = REVIEW_FIELDS.get(req.section)
     if mapping is None or req.field not in mapping:
         raise HTTPException(422, "Este campo no utiliza la auditoría documental transversal.")
@@ -233,7 +233,7 @@ async def review_section(req: SectionReviewRequest, authorization: str) -> dict:
             section="S02", field=mapping_field,
             text=(req.text if len(req.text) >= 10 else "Información territorial de " + req.context),
             context=req.context, include_web=req.include_web, public_topic=req.public_topic,
-        ), authorization)
+        ), authorization, allow_metered=allow_metered)
         candidates = found["sources"]
         errors = found["errors"]
         web_extended_enabled = found.get("web_extended_enabled")

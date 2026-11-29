@@ -13,12 +13,13 @@ from fastapi.responses import HTMLResponse, Response
 from request_limits import ResourceLimits
 from main import (
     document_docx, document_pdf, vester_calculate, territorial_identity,
-    assistant_status, assistant_knowledge, assistant_section_review, assistant_s02,
+    assistant_status, assistant_knowledge, assistant_s02,
     assistant_s02_verify_excerpt,
 )
 from assistant_pilot import configured, SUPABASE_URL
 from automatic_assistant import GuidedRequest, guide
 from source_research import ResearchRequest, research
+from section_review import SectionReviewRequest, review_section
 from staging_transforms import auth_only_app, local_evidence, replace_once
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -70,11 +71,15 @@ app.add_api_route("/documents/pdf", document_pdf, methods=["POST"])
 app.add_api_route("/vester/calculate", vester_calculate, methods=["POST"])
 app.add_api_route("/territory/resolve", territorial_identity, methods=["POST"])
 app.add_api_route("/assistant/knowledge", assistant_knowledge, methods=["POST"])
-app.add_api_route("/assistant/section/review", assistant_section_review, methods=["POST"])
 app.add_api_route("/assistant/s02", assistant_s02, methods=["POST"])
 app.add_api_route("/assistant/s02/verify-excerpt", assistant_s02_verify_excerpt, methods=["POST"])
 
 # Staging has no verified provider budget or durable credit ledger.
+@app.post("/assistant/section/review")
+async def staging_section_review(payload: SectionReviewRequest, authorization: str = Header(default="")) -> dict:
+    return await review_section(payload, authorization, allow_metered=False)
+
+
 @app.post("/assistant/s02/research")
 async def staging_research(payload: ResearchRequest, authorization: str = Header(default="")) -> dict:
     return await research(payload, authorization, allow_metered=False)
