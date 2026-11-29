@@ -8,7 +8,12 @@ const low=s=>s?s.charAt(0).toLowerCase()+s.slice(1):s;
 const finish=s=>s&&/[.!?]$/.test(s)?s:s+'.';
 function uniq(xs){return [...new Set(xs.filter(Boolean).map(finish))].slice(0,3)}
 function objectiveProposals(text,zone){
- const t=clean(text);if(!t)return ['[POR REVISAR]'];const out=[];
+ const t=clean(text).replace(/^(?:se observa|se identifica|se evidencia|se registra|se presenta)\s+(?:un|una)\s+/i,'');if(!t)return ['[POR REVISAR]'];const out=[];
+ const isEffect=zone==='direct_effect'||zone==='indirect_effect';
+ if(/^acceso (?:limitado|restringido|insuficiente|reducido) a\s+/i.test(t)){
+  const rest=t.replace(/^acceso (?:limitado|restringido|insuficiente|reducido) a\s+/i,'');
+  return uniq(isEffect?['Mayor acceso a '+rest,'Mejores condiciones de acceso a '+rest]:['Ampliar el acceso a '+rest,'Mejorar las condiciones de acceso a '+rest]);
+ }
  if(/^diferencias? en\b/i.test(t)){const rest=t.replace(/^diferencias? en\s*/i,'');out.push('Reducir las diferencias en '+rest);out.push('Disminuir las brechas observadas en '+rest)}
  else if(/^frecuencia desigual de\b/i.test(t)){const rest=t.replace(/^frecuencia desigual de\s*/i,'');out.push('Equilibrar la frecuencia de '+rest);out.push('Regularizar la frecuencia de '+rest)}
  else if(/^baja participación (?:de|en)\b/i.test(t)){out.push(t.replace(/^baja participación/i,'Incrementar la participación'))}
