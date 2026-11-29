@@ -94,3 +94,5 @@
 .indicator-decision-question{border-left:4px solid #2d8a61;padding:8px 10px;background:#f5fbf7;border-radius:6px}
 .indicator-no-proposal{border:1px dashed #cfb34d;background:#fff9e8;border-radius:8px;padding:9px 10px;color:#5c532d}
 .indicator-approved-action{display:inline-flex;align-items:center;border:1px solid #2d8a61;background:#eef9f1;color:#176b49;border-radius:9px;padding:10px 12px;font-weight:800}
+
+.indicator-approved-action[hidden]{display:none}

@@ -93,4 +93,47 @@ const assert=require('node:assert/strict');
  }
  assert.equal(restored.evidence,original.evidence);
  console.log('W02_NEW_PROJECT_ALL_SECTIONS_ISOLATED_PASS');
+ // Feed Vester the boundary contract from approved S05 situations, then use its actual controls.
+ await page.evaluate(()=>{
+  window.fcGetVesterPreparedProblems=()=>[{id:'VA',text:'Oferta insuficiente'},{id:'VB',text:'Baja participación'},{id:'VC',text:'Ensayos interrumpidos'}];
+  draft.S06={};
+ });
+ await page.locator('#guidedJourney [data-code="S06"]').click();
+ for(const id of ['VA','VB','VC'])await page.locator('[data-problem="'+id+'"]').check();
+ await page.locator('#startVester').click();
+ const scores=[3,1,2,0,3,1];
+ for(let i=0;i<scores.length;i++){
+  await page.locator('[data-score="'+scores[i]+'"]').click();
+  if(i===0){
+   await page.locator('#calcVester').click();
+   await page.getByText('Faltan 5 comparaciones.').waitFor();
+   await page.locator('#goMissing').click();
+  }else if(i<scores.length-1)await page.locator('#vesterNext').click();
+ }
+ const prior=page.locator('.sc-prior');
+ if(await prior.count() && !(await prior.evaluate(el=>el.open)))await prior.locator('summary').click();
+ await page.locator('#showMatrix').click();
+ const cells=await page.locator('.vester-matrix tbody tr').evaluateAll(rows=>rows.map(row=>Array.from(row.querySelectorAll('td'),td=>td.textContent)));
+ assert.deepEqual(cells,[['—','3','2'],['1','—','3'],['0','1','—']]);
+ await page.locator('#calcVester').click();
+ const totals=await page.locator('.vester-results article').evaluateAll(rows=>rows.map(row=>Array.from(row.querySelectorAll('p b'),b=>Number(b.textContent))));
+ assert.deepEqual(totals,[[5,1],[4,4],[1,5]]);
+ console.log('VESTER_DIRECTION_AND_TOTALS_PASS');
+ await page.locator('#guidedJourney [data-code="S12"]').click();
+ const definition=page.locator('#completionS12 .proposal-box textarea');
+ await definition.fill('');
+ await page.keyboard.type('Talleres realizados');
+ assert.equal(await definition.inputValue(),'Talleres realizados');
+ await page.locator('.indicator-tech-detail summary').click();
+ const key=await definition.getAttribute('data-ind-field');
+ const id=key.split(':')[0];
+ const meta=page.locator('.indicator-tech-detail [data-ind-field="'+id+':meta"]');
+ await meta.fill('');
+ await page.keyboard.type('35');
+ assert.equal(await meta.inputValue(),'35');
+ await page.locator('[data-ind-confirm="'+id+'"]').click();
+ await page.waitForFunction(id=>draft.S12.completion_state.items.some(i=>i.id===id&&i.confirmed&&i.meta==='35'),id);
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(id=>draft.S12.completion_state.items.some(i=>i.id===id&&i.confirmed&&i.meta==='35'),id);
+ console.log('S12_KEYBOARD_APPROVAL_RELOAD_PASS');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

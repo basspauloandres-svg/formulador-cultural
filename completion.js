@@ -338,7 +338,7 @@ function indicatorHelp(x){
 }
 function indicatorQuality(x){return window.fcWriting?.indicatorQuality?window.fcWriting.indicatorQuality(x):{ok:false,issues:['Completa los datos del indicador.']}}
 function indicatorMissingFields(x){
- const miss=v=>!String(v||'').trim()||/^\s*\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b/i.test(String(v||''));
+ const miss=v=>!String(v??'').trim()||/^\s*\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b/i.test(String(v||''));
  const defs=[
   ['formula','Fórmula o criterio','¿Cómo se obtiene este dato a partir del indicador?'],
   ['unidad','Unidad de medida','¿En qué unidad debe expresarse el resultado del indicador?'],
@@ -449,7 +449,7 @@ function renderS12(){
    <div class="completion-grid"><label>Fórmula o criterio<textarea data-ind-field="${x.id}:formula">${esc(x.formula)}</textarea></label><label>Unidad<textarea data-ind-field="${x.id}:unidad">${esc(x.unidad)}</textarea></label><label>Línea base<textarea data-ind-field="${x.id}:lineaBase">${esc(x.lineaBase)}</textarea></label><label>Meta<textarea data-ind-field="${x.id}:meta">${esc(x.meta)}</textarea></label><label>Medio de verificación<textarea data-ind-field="${x.id}:medioVerificacion">${esc(x.medioVerificacion)}</textarea></label><label>Periodicidad<textarea data-ind-field="${x.id}:periodicidad">${esc(x.periodicidad)}</textarea></label><label>Responsable<textarea data-ind-field="${x.id}:responsable">${esc(x.responsable)}</textarea></label><label>Plazo<textarea data-ind-field="${x.id}:plazo">${esc(x.plazo)}</textarea></label></div>
    ${(x.verificationSuggestions||[]).length?`<div class="verification-suggestions"><small>Fuentes que podrían servir, si existen en tu proyecto:</small>${x.verificationSuggestions.map((v,i)=>`<button type="button" data-use-verification="${x.id}:${i}">${esc(v)}</button>`).join('')}</div>`:''}
   </details>
-  <div class="didactic-actions">${x.confirmed&&x.selected?'<span class="indicator-approved-action">Indicador aprobado ✓</span><button type="button" data-ind-reopen="'+x.id+'">Reabrir para editar la definición</button>':'<button data-ind-confirm="'+x.id+'" class="primary">Aprobar este indicador</button>'}<button type="button" data-ind-skip="${x.id}">${x.selected||x.confirmed?'No usar esta propuesta':'Propuesta no seleccionada'}</button></div>
+  <div class="didactic-actions"><span class="indicator-approved-action" ${x.confirmed&&x.selected?'':'hidden'}>Indicador aprobado ✓</span><button type="button" data-ind-reopen="${x.id}" ${x.confirmed&&x.selected?'':'hidden'}>Reabrir para editar la definición</button><button type="button" data-ind-confirm="${x.id}" class="primary" ${x.confirmed&&x.selected?'hidden':''}>Aprobar este indicador</button><button type="button" data-ind-skip="${x.id}">${x.selected||x.confirmed?'No usar esta propuesta':'Propuesta no seleccionada'}</button></div>
  </article><div class="didactic-nav"><button id="indPrev" ${cursors.S12===0?'disabled':''}>← Indicador anterior</button><button id="indNext">${cursors.S12>=xs.length-1?'Continuar a S13 →':'Siguiente indicador →'}</button></div>`:'<div class="completion-note"><strong>Aún no hay indicadores para revisar.</strong><p>Confirma primero resultados y actividades.</p></div>'}
  <div class="completion-toolbar"><button id="exportFull">Ver respaldo técnico en Excel</button></div></section>`;bindS12(s)
 }
@@ -460,10 +460,37 @@ function bindS12(s){
  document.querySelectorAll('[data-ind-keep-pending]').forEach(b=>b.onclick=()=>{const [id,k]=b.dataset.indKeepPending.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;x[k]='[POR VERIFICAR]';x.technicalStatus='PENDIENTE';x.verificationStatus='POR_VERIFICAR';write('S12',s);renderS12()});
  document.querySelectorAll('[data-ind-help]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indHelp);if(!x)return;x.showHelp=!x.showHelp;write('S12',s);renderS12()});
  document.querySelectorAll('[data-use-indicator]').forEach(b=>b.onclick=()=>{const [id,idx]=b.dataset.useIndicator.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;const g=indicatorHelp(x),v=(g.suggestions||[])[Number(idx)];if(v){x.indicator=v;x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE';x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';x.showHelp=false;write('S12',s);renderS12()}});
- document.querySelectorAll('[data-ind-field]').forEach(el=>el.oninput=()=>{const [id,k]=el.dataset.indField.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;x[k]=el.value.trim()||'[POR VERIFICAR]';if(k==='indicator'){x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE'}x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus=x.technicalStatus==='COMPLETA'&&x.confirmed?'VERIFICADO':'POR_VERIFICAR';write('S12',s);renderS12()});
+ document.querySelectorAll('[data-ind-field]').forEach(el=>{
+  el.oninput=()=>{
+   const [id,k]=el.dataset.indField.split(':'),x=s.items.find(i=>i.id===id);
+   if(!x)return;
+   x[k]=el.value.trim()||'[POR VERIFICAR]';
+   if(k==='indicator'){x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE'}
+   const quality=indicatorQuality(x);
+   x.technicalStatus=quality.ok?'COMPLETA':'PENDIENTE';
+   x.verificationStatus=x.technicalStatus==='COMPLETA'&&x.confirmed?'VERIFICADO':'POR_VERIFICAR';
+   write('S12',s);
+   // Refresh the status after editing without replacing the active textarea.
+   const status=$('#completionS12 .indicator-technical-status');
+   status.classList.toggle('ok',quality.ok);
+   status.classList.toggle('pending',!quality.ok);
+   status.textContent=quality.ok?'Ficha técnica completa ✓':'Ficha técnica: '+quality.issues.length+' dato(s) pendiente(s)';
+   if(k==='indicator'){
+    const definition=$('#completionS12 .indicator-definition-status');
+    definition.classList.replace('ok','pending');
+    definition.textContent='Indicador pendiente de aprobación';
+    $('#completionS12 .indicator-approved-action').hidden=true;
+    $('#completionS12 [data-ind-reopen]').hidden=true;
+    $('#completionS12 [data-ind-confirm]').hidden=false;
+   }
+   document.querySelectorAll('[data-ind-field]').forEach(other=>{
+    if(other!==el&&other.dataset.indField===el.dataset.indField)other.value=el.value;
+   });
+  };
+ });
  document.querySelectorAll('[data-ind-jump]').forEach(b=>b.onclick=()=>{const idx=s.items.findIndex(i=>i.id===b.dataset.indJump);if(idx>=0){cursors.S12=idx;renderS12()}});
  document.querySelectorAll('[data-use-verification]').forEach(b=>b.onclick=()=>{const [id,idx]=b.dataset.useVerification.split(':');const x=s.items.find(i=>i.id===id),v=(x.verificationSuggestions||[])[Number(idx)];if(v){x.medioVerificacion=v;x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus=x.technicalStatus==='COMPLETA'&&x.confirmed?'VERIFICADO':'POR_VERIFICAR';write('S12',s);renderS12()}});
- document.querySelectorAll('[data-ind-confirm]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indConfirm);if(!x)return;document.querySelectorAll('[data-ind-field^="'+x.id+':"]').forEach(el=>{const [,k]=el.dataset.indField.split(':');x[k]=el.value.trim()||'[POR VERIFICAR]'});const invalid=!x.indicator?.trim()||window.fcWriting?.isPlaceholder?.(x.indicator);if(invalid){alert('Antes de aprobar, el indicador necesita una redacción suficientemente precisa. Usa “Ayúdame a formularlo” o edítalo.');return}const q=indicatorQuality(x);x.selected=true;x.dismissed=false;x.confirmed=true;x.definitionStatus='DEFINIDO';x.technicalStatus=q.ok?'COMPLETA':'PENDIENTE';x.verificationStatus=q.ok?'VERIFICADO':'POR_VERIFICAR';write('S12',s);sync('S12');window.fcRenderJourney?.();renderS12()});
+ document.querySelectorAll('[data-ind-confirm]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indConfirm);if(!x)return;const invalid=!x.indicator?.trim()||window.fcWriting?.isPlaceholder?.(x.indicator);if(invalid){alert('Antes de aprobar, el indicador necesita una redacción suficientemente precisa. Usa “Ayúdame a formularlo” o edítalo.');return}const q=indicatorQuality(x);x.selected=true;x.dismissed=false;x.confirmed=true;x.definitionStatus='DEFINIDO';x.technicalStatus=q.ok?'COMPLETA':'PENDIENTE';x.verificationStatus=q.ok?'VERIFICADO':'POR_VERIFICAR';write('S12',s);sync('S12');window.fcRenderJourney?.();renderS12()});
  document.querySelectorAll('[data-ind-reopen]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indReopen);if(!x)return;x.confirmed=false;x.definitionStatus='PENDIENTE';x.verificationStatus='POR_VERIFICAR';write('S12',s);sync('S12');window.fcRenderJourney?.();renderS12()});
  document.querySelectorAll('[data-ind-skip]').forEach(b=>b.onclick=async()=>{const x=s.items.find(i=>i.id===b.dataset.indSkip);if(!x)return;x.selected=false;x.dismissed=true;x.confirmed=false;x.definitionStatus='NO_SELECCIONADO';x.verificationStatus='NO_APLICA';write('S12',s);sync('S12');if(cursors.S12<s.items.length-1){cursors.S12+=1;renderS12();return}window.fcRenderJourney?.();if(typeof window.fcNavigate==='function')await window.fcNavigate('S13')});
  $('#indPrev')&&($('#indPrev').onclick=()=>{cursors.S12=Math.max(0,cursors.S12-1);renderS12()}); $('#indNext')&&($('#indNext').onclick=async()=>{const current=s.items[cursors.S12];if(current?.selected!==false&&!current?.confirmed){continueView('[data-ind-confirm="'+current.id+'"]','#completionS12 .didactic-card');alert('Aprueba este indicador o marca “No usar esta propuesta” antes de continuar. Los datos técnicos que aún falten pueden quedar como [POR VERIFICAR].');return}if(cursors.S12<s.items.length-1){cursors.S12+=1;const next=s.items[cursors.S12];renderS12();const id=next?.id,q=next?indicatorQuality(next):null;const target=next?.selected!==false&&!next?.confirmed?'[data-ind-field="'+id+':indicator"]':q&&!q.ok?'[data-open-indicator-completion="'+id+'"]':'.indicator-card';continueView(target,'#completionS12 .didactic-card');return}window.fcRenderJourney?.();if(typeof window.fcNavigate==='function')await window.fcNavigate('S13');continueView('#fields .plan-card','#fields .plan-wrap')});
