@@ -196,3 +196,8 @@ body.workspace-preview:not(.vt-welcome-open) :where(button:focus-visible,summary
 }
 @media(max-width:720px){body.workspace-preview:not(.vt-welcome-open) .hero.app-brand{grid-template-columns:1fr;grid-template-areas:"brand" "meta" "progress";border-radius:16px}body.workspace-preview:not(.vt-welcome-open) .app-brand-lockup{min-width:0}}
 @media(prefers-reduced-motion:reduce){body.workspace-preview:not(.vt-welcome-open) :where(button,summary,a[href],[role="button"],input,textarea,select){transition:none!important;transform:none!important;animation:none!important}}
+
+/* S09: preserve legibility of guidance inside the dark warning surface. */
+body.workspace-preview:not(.vt-welcome-open) .objective-writing-warning strong,
+body.workspace-preview:not(.vt-welcome-open) .objective-writing-warning p,
+body.workspace-preview:not(.vt-welcome-open) .objective-writing-warning b{color:#ffe8b0;}
