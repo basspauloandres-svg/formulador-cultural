@@ -6,16 +6,19 @@ remain local; the existing account is used only for identity verification.
 This entrypoint is for staging only; main:app remains untouched.
 """
 from pathlib import Path
+import os
 import re
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import HTMLResponse, Response
 from request_limits import ResourceLimits
 from main import (
     document_docx, document_pdf, vester_calculate, territorial_identity,
     assistant_status, assistant_knowledge, assistant_section_review, assistant_s02,
-    assistant_s02_research, assistant_s02_guide, assistant_s02_verify_excerpt,
+    assistant_s02_verify_excerpt,
 )
 from assistant_pilot import configured, SUPABASE_URL
+from automatic_assistant import GuidedRequest, guide
+from source_research import ResearchRequest, research
 from staging_transforms import auth_only_app, local_evidence, replace_once
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,7 +45,12 @@ app.add_middleware(ResourceLimits)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "mode": "editorial-review-local", "candidate": "ea0e1577f6cea6ab4c76e9cd23103b7b34d22938", "cloud": False, "generative_ai": configured(), "auth": "existing-account-only"}
+    return {
+        "status": "ok", "mode": "editorial-review-local",
+        "candidate": os.getenv("RENDER_GIT_COMMIT") or None,
+        "cloud": False, "generative_ai": configured(), "auth": "existing-account-only",
+        "metered_document_search": False,
+    }
 
 @app.get("/assistant/status")
 def status():
@@ -64,9 +72,18 @@ app.add_api_route("/territory/resolve", territorial_identity, methods=["POST"])
 app.add_api_route("/assistant/knowledge", assistant_knowledge, methods=["POST"])
 app.add_api_route("/assistant/section/review", assistant_section_review, methods=["POST"])
 app.add_api_route("/assistant/s02", assistant_s02, methods=["POST"])
-app.add_api_route("/assistant/s02/research", assistant_s02_research, methods=["POST"])
-app.add_api_route("/assistant/s02/guide", assistant_s02_guide, methods=["POST"])
 app.add_api_route("/assistant/s02/verify-excerpt", assistant_s02_verify_excerpt, methods=["POST"])
+
+# Staging has no verified provider budget or durable credit ledger.
+@app.post("/assistant/s02/research")
+async def staging_research(payload: ResearchRequest, authorization: str = Header(default="")) -> dict:
+    return await research(payload, authorization, allow_metered=False)
+
+
+@app.post("/assistant/s02/guide")
+async def staging_guide(payload: GuidedRequest, authorization: str = Header(default="")) -> dict:
+    return await guide(payload, authorization, allow_metered=False)
+
 
 @app.get("/{asset}")
 def asset(asset: str):

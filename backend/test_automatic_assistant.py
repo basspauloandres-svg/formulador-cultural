@@ -300,3 +300,14 @@ def test_research_classifier_preserves_participant_statements():
     assert not guided.research_only_input("El proyecto propone talleres musicales para niños de Neira.")
     assert not guided.research_only_input("En la escuela observamos poca asistencia a ensayos.")
     assert not guided.research_only_input("No conozco la cobertura rural. La escuela realiza talleres los sábados.")
+
+
+def test_tumaco_uses_curated_sources_with_official_territorial_identity():
+    identity = {"municipality": "SAN ANDRÉS DE TUMACO", "department": "NARIÑO", "divipola": "52835"}
+    with patch.object(guided, "resolve_territory", AsyncMock(return_value={"status": "FOUND", "identity": identity})), \
+         patch.object(guided, "research", AsyncMock(return_value={"sources": [], "errors": []})), \
+         patch.object(guided, "economic_profile_passages", AsyncMock(return_value=[])), \
+         patch.object(guided, "institutional_passages", AsyncMock(return_value=[])) as curated:
+        query = request(context="Tumaco, Nariño").model_copy(update={"generate": False})
+        asyncio.run(guided.guide(query, "Bearer synthetic"))
+    assert curated.await_args.args[0] == ("tumaco", "narino")

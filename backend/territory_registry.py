@@ -23,6 +23,7 @@ SOURCE_DATA_UPDATED = "2025-01-24"
 CACHE_TTL_SECONDS = 24 * 60 * 60
 MIN_ROWS = 1122
 MAX_ROWS = 1300
+MUNICIPALITY_ALIASES = {"52835": "tumaco"}
 _REGISTRY: list[dict] | None = None
 _REFRESHED_AT: float = 0.0
 _LOCK = asyncio.Lock()
@@ -132,7 +133,9 @@ def resolve_from_records(context: str, records: list[dict]) -> dict:
     for record in records:
         municipality = _strip_prefix(record["municipality"])
         department = normalized(record["department"])
-        if value == municipality or value == f"{municipality} {department}" or value == record["divipola"]:
+        code = record["divipola"]
+        names = (municipality, MUNICIPALITY_ALIASES.get(code, municipality))
+        if value == code or any(value in (name, f"{name} {department}") for name in names):
             options.append(record)
     if len(options) == 1:
         return {"status": "FOUND", "identity": options[0]}

@@ -181,3 +181,39 @@ def test_department_only_is_insufficient_for_municipal_data():
 def test_context_normalizes_accents_and_municipality_prefix():
     assert research.municipality_from_context("Municipio de Villamaría, Caldas") == "villamaria"
     assert research.municipality_from_context("Neira, Caldas") == "neira"
+
+
+def test_staging_research_keeps_public_catalogs_with_metered_keys_present(monkeypatch):
+    import staging_preview
+    from fastapi.testclient import TestClient
+
+    client = TestClient(staging_preview.app)
+    calls = []
+    monkeypatch.setenv("TAVILY_API_KEY", "synthetic")
+    monkeypatch.setenv("BRAVE_SEARCH_API_KEY", "synthetic")
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "synthetic-commit")
+    monkeypatch.setattr(research, "verified_user", AsyncMock(return_value="synthetic"))
+    monkeypatch.setattr(research, "reserve_research", lambda user: True)
+    monkeypatch.setattr(research.httpx, "AsyncClient", lambda **kwargs: Client(calls))
+
+    assert client.get("/health").json()["candidate"] == "synthetic-commit"
+    assert client.get("/health").json()["metered_document_search"] is False
+    response = client.post("/assistant/s02/research", json=request().model_dump())
+    assert response.status_code == 200
+    assert response.json()["web_extended_enabled"] is False
+    assert response.json()["evidence_status"] == "INSUFFICIENT_EVIDENCE"
+    assert {url for url, _ in calls} == {research.CATALOG_URL, research.WIKIPEDIA_URL}
+
+
+def test_staging_guide_propagates_metered_search_policy(monkeypatch):
+    import automatic_assistant
+    import staging_preview
+    from fastapi.testclient import TestClient
+
+    discovery = AsyncMock(side_effect=HTTPException(401, "Sesión requerida"))
+    monkeypatch.setattr(automatic_assistant, "research", discovery)
+    response = TestClient(staging_preview.app).post(
+        "/assistant/s02/guide", json=request().model_dump(),
+    )
+    assert response.status_code == 401
+    assert discovery.await_args.kwargs == {"allow_metered": False}

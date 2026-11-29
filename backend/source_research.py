@@ -205,13 +205,15 @@ def normalize_tavily(data: dict) -> list[dict]:
     return results
 
 
-async def research(req: ResearchRequest, authorization: str) -> dict:
+async def research(req: ResearchRequest, authorization: str, *, allow_metered: bool = True) -> dict:
     if req.section != "S02" or req.field not in ALLOWED_FIELDS:
         raise HTTPException(422, "La investigación documental se encuentra limitada a S02.")
     query = search_terms(req)
     user_id = await verified_user(authorization)
     if not reserve_research(user_id):
         raise HTTPException(429, "Límite de búsquedas documentales alcanzado. Intenta más tarde. La cuota de IA es independiente.")
+    tavily_key = os.environ.get("TAVILY_API_KEY", "").strip() if allow_metered else ""
+    brave_key = os.environ.get("BRAVE_SEARCH_API_KEY", "").strip() if allow_metered else ""
     findings, errors = [], []
     async with httpx.AsyncClient(timeout=12, follow_redirects=False) as client:
         try:
@@ -239,8 +241,6 @@ async def research(req: ResearchRequest, authorization: str) -> dict:
                 findings += normalize_wikipedia(response.json())
             except (httpx.HTTPError, ValueError, TypeError, KeyError):
                 errors.append("La consulta enciclopédica pública no respondió.")
-        tavily_key = os.environ.get("TAVILY_API_KEY", "").strip()
-        key = os.environ.get("BRAVE_SEARCH_API_KEY", "").strip()
         tavily_ok = False
         if req.include_web and tavily_key:
             try:
@@ -254,10 +254,10 @@ async def research(req: ResearchRequest, authorization: str) -> dict:
                 tavily_ok = True
             except (httpx.HTTPError, ValueError, TypeError, KeyError):
                 errors.append("La búsqueda Tavily no respondió.")
-        if req.include_web and key and not tavily_ok:
+        if req.include_web and brave_key and not tavily_ok:
             try:
                 response = await client.get(BRAVE_URL, params={"q": query, "count": 5, "country": "co", "search_lang": "es"},
-                                            headers={"X-Subscription-Token": key, "Accept": "application/json"})
+                                            headers={"X-Subscription-Token": brave_key, "Accept": "application/json"})
                 response.raise_for_status()
                 findings += normalize_brave(response.json())
             except (httpx.HTTPError, ValueError, TypeError, KeyError):
@@ -269,7 +269,7 @@ async def research(req: ResearchRequest, authorization: str) -> dict:
         "sources": findings, "excluded_for_low_relevance": excluded, "verified_claims": [],
         "evidence_status": "INSUFFICIENT_EVIDENCE",
         "web_enabled": req.include_web,
-        "web_extended_enabled": bool(os.environ.get("TAVILY_API_KEY", "").strip() or os.environ.get("BRAVE_SEARCH_API_KEY", "").strip()),
+        "web_extended_enabled": bool(tavily_key or brave_key),
         "web_requested": req.include_web, "errors": errors,
         "note": ("Candidatos cuya descripción menciona el municipio y el tema; "
                  "sin lectura, el documento no demuestra ningún hecho. "

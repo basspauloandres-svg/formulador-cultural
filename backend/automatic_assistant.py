@@ -28,7 +28,7 @@ from national_sources import cultural_registry
 from citation_audit import audit_citations
 from semantic_review import packet, review_one
 from prompt_boundary import contains_directive, quarantine_flag
-from territory_registry import resolve_territory, normalized as territory_normalized, cached_explicit_conflicts
+from territory_registry import MUNICIPALITY_ALIASES, resolve_territory, normalized as territory_normalized, cached_explicit_conflicts
 
 # Registro provisional de documentos institucionales identificados por municipio.
 # La existencia de una URL no implica accesibilidad ni validez de su contenido.
@@ -271,7 +271,7 @@ def research_only_input(text: str) -> bool:
                 re.fullmatch(unknown + r" (?:por favor )?(?:investiga|busca|consulta|averigua)(?: por favor)?", value) or
                 re.fullmatch(r"(?:no se|no conozco|desconozco|no tengo informacion|no tengo datos)", value))
 
-async def guide(req: GuidedRequest, bearer: str) -> dict:
+async def guide(req: GuidedRequest, bearer: str, *, allow_metered: bool = True) -> dict:
     if req.section != "S02" or req.field not in GUIDANCE:
         raise HTTPException(422, "La asistencia automática está limitada a S02.")
     research_only = research_only_input(req.text)
@@ -279,7 +279,7 @@ async def guide(req: GuidedRequest, bearer: str) -> dict:
     # research() verifica sesión y consume únicamente la cuota de investigación.
     search_text = participant_text.strip() if len(participant_text.strip()) >= 10 else ("Información territorial de " + req.context)
     found = await research(ResearchRequest(section="S02", field=req.field,
-        text=search_text, context=req.context, include_web=req.include_web, public_topic=req.public_topic), bearer)
+        text=search_text, context=req.context, include_web=req.include_web, public_topic=req.public_topic), bearer, allow_metered=allow_metered)
     territorial_result = await resolve_territory(req.context)
     identity = territorial_result.get("identity")
     key = ((territory_normalized(identity["municipality"]),
@@ -328,7 +328,9 @@ async def guide(req: GuidedRequest, bearer: str) -> dict:
         topics.add("PRACTICAS_MUSICALES")
     local_references = await municipal_passages(key, topics) if key and topics else []
     if req.include_web and key and req.field in {'caracteristicas_culturales', 'antecedentes'}:
-        regional = await institutional_passages(key, topics, found['sources'])
+        # The curated source list uses Tumaco, while DIVIPOLA preserves the official name.
+        institutional_key = (MUNICIPALITY_ALIASES.get(identity["divipola"], key[0]), key[1])
+        regional = await institutional_passages(institutional_key, topics, found['sources'])
         local_references = regional + local_references
     if req.include_web and key:
         local_references = await economic_profile_passages(key, req.public_topic or req.text) + local_references
