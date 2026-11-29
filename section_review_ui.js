@@ -249,7 +249,9 @@ function mount(){
          proposal.hidden=false;
          status.textContent=data.suggestion_origin==='DETERMINISTIC_REGISTRY_FACT'?'Propuesta construida directamente a partir del registro administrativo; no corresponde a una redacción del modelo. Revisa su alcance antes de incorporar.':data.suggestion_origin==='USER_TEXT_FALLBACK'?'Se conserva el aporte original porque el modelo añadió contenido sin respaldo.':'Redacción preparada. Verifica los datos y aprueba para incorporarla al campo y guardarla.';
          if(Array.isArray(data.review_flags)&&data.review_flags.length){
-           data.review_flags.slice(0,10).forEach(flag=>results.appendChild(node('p',String(flag.instruction||'Requiere revisión.'),'vt-evidence-detail')));
+           const groupedWarnings=new Map();
+           data.review_flags.forEach(flag=>{const instruction=String(flag.instruction||'Requiere revisión.');groupedWarnings.set(instruction,(groupedWarnings.get(instruction)||0)+1);});
+           for(const [instruction,count] of groupedWarnings)results.appendChild(node('p',instruction+(count>1?' ('+count+' incidencias)':''),'vt-evidence-detail'));
            results.appendChild(node('p','El borrador contiene '+data.review_flags.length+
              ' advertencia(s) sobre contenido generado o inferencias. Revisa antes de aprobar.','vt-evidence-detail'));
          }
