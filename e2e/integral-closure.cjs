@@ -82,6 +82,9 @@ const assert=require('node:assert/strict');
  await pendingPanel.getByRole('button',{name:'Ir a S02'}).click();
  await page.waitForFunction(()=>active==='S02');
  console.log('S16_INCOMPLETE_PROJECT_GUIDANCE_PASS');
+ const secondaryId=await page.evaluate(()=>window.fcLocalProjectId());
+ const contextField=page.locator('#territorio_o_lugar_de_intervencion');
+ await contextField.fill('Villamaría · contexto sintético independiente');
 
  await page.locator('#h01ProjectSelect').selectOption(original.id);
  await page.locator('#h01Continue').click();
@@ -92,6 +95,17 @@ const assert=require('node:assert/strict');
   assert.deepEqual(restored.sections[code],original.sections[code],`${code} of the original changed`);
  }
  assert.equal(restored.evidence,original.evidence);
+ await page.locator('#h01ProjectSelect').selectOption(secondaryId);
+ await page.locator('#h01Continue').click();
+ await page.waitForFunction(id=>window.fcLocalProjectId()===id&&active==='S02',secondaryId);
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(id=>window.fcLocalProjectId()===id&&active==='S02',secondaryId);
+ assert.equal(await contextField.inputValue(),'Villamaría · contexto sintético independiente');
+ assert.equal(await page.evaluate(()=>draft.S01.nombre_del_proyecto),'QA revisión con solo S01');
+ await page.locator('#h01ProjectSelect').selectOption(original.id);
+ await page.locator('#h01Continue').click();
+ await page.waitForFunction(id=>window.fcLocalProjectId()===id&&active==='S01',original.id);
+ console.log('H01_SECTION_AND_DRAFT_RESUME_PASS');
  console.log('W02_NEW_PROJECT_ALL_SECTIONS_ISOLATED_PASS');
  // Feed Vester the boundary contract from approved S05 situations, then use its actual controls.
  await page.evaluate(()=>{
