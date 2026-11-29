@@ -164,6 +164,10 @@ function mount(){
  const status=document.createElement('span');status.className='auth-help';status.setAttribute('role','status');status.textContent='Guardado en este navegador';
  const update=()=>{const list=window.fcLocalProjects(),item=list.find(p=>p.id===current),selected=select.value||current;const signature=JSON.stringify(list.map(p=>[p.id,p.title]));if(select.dataset.signature!==signature){select.replaceChildren(...list.map(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.title;return o}));select.value=list.some(p=>p.id===selected)?selected:current;select.dataset.signature=signature}detail.textContent=(item?.title||'Proyecto sin nombre')+' · '+(item?.sections||0)+'/16 secciones con registro · '+(item?.updatedAt?new Date(item.updatedAt).toLocaleString('es-CO'):'');};
  const safe=fn=>()=>{try{fn()}catch(e){status.textContent='No se pudo guardar o cambiar de proyecto. Conserva esta página y revisa el almacenamiento.';console.error(e)}};
+ // Preserve the clicked control during the input blur/autosave cycle. The
+ // switch itself still flushes the active project before navigating.
+ open.addEventListener('pointerdown',event=>{if(event.button===0)event.preventDefault()});
+ add.addEventListener('pointerdown',event=>{if(event.button===0)event.preventDefault()});
  open.onclick=safe(()=>switchTo(select.value));add.onclick=safe(create);
  box.append(info,select,open,add,status);document.querySelector('#guidedJourney').before(box);update();
  document.addEventListener('input',e=>{if(e.target.matches?.('[data-field]')){status.textContent='Cambios pendientes de guardar';clearTimeout(window.__h01SaveTimer);window.__h01SaveTimer=setTimeout(safe(()=>{flush();status.textContent='Guardado local';update()}),450)}});
