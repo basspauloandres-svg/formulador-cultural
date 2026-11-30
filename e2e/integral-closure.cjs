@@ -173,4 +173,31 @@ const assert=require('node:assert/strict');
  assert.match(await page.getByRole('textbox',{name:'Actividad propuesta'}).inputValue(),/reservar.+ensamble/i);
  assert.equal(await page.getByRole('button',{name:'Aprobar esta actividad'}).isVisible(),true);
  console.log('S11_ACTIVITY_INPUT_AND_PASTE_PASS');
+
+ // Regression: five independent approvals for the same confirmed result.
+ const multiTexts=['Realizar seis talleres de ensamble','Organizar dos jornadas de práctica instrumental','Preparar materiales de formación musical','Realizar una muestra musical comunitaria','Registrar la asistencia a los talleres'];
+ const approved=[];
+ for(let i=0;i<multiTexts.length;i++){
+  if(i>0)await page.locator('#addAct').click();
+  const field=page.locator('[data-act-text]');
+  await field.fill(multiTexts[i]);
+  const button=page.locator('[data-act-confirm]');
+  const activityId=await button.getAttribute('data-act-confirm');
+  assert.ok(activityId&&!approved.includes(activityId),'Duplicate activity ID');
+  await button.click();
+  approved.push(activityId);
+  const state=await page.evaluate(ids=>ids.map(id=>draft.S11.completion_state.items.find(a=>a.id===id)?.confirmed),approved);
+  assert.deepEqual(state,approved.map(()=>true),'Independent approval failed at '+activityId);
+ }
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(ids=>ids.every(id=>draft.S11?.completion_state?.items?.some(a=>a.id===id&&a.confirmed)),approved);
+ const links=await page.evaluate(ids=>draft.S11.completion_state.items.filter(a=>ids.includes(a.id)).map(a=>[a.objectiveId,a.resultId]),approved);
+ assert.equal(links.length,5);
+ assert.ok(links.every(a=>a[0]&&a[1]&&a[0]===links[0][0]&&a[1]===links[0][1]));
+ await page.locator('#guidedJourney [data-code="S13"]').click();
+ await page.waitForFunction(ids=>ids.every(id=>draft.S13?.schedule_state?.items?.some(a=>a.activityId===id)),approved);
+ await page.locator('#guidedJourney [data-code="S14"]').click();
+ await page.waitForFunction(ids=>ids.every(id=>Object.hasOwn(draft.S14?.budget_state?.activityStatus||{},id)),approved);
+ console.log('S11_FIVE_APPROVALS_RELOAD_S13_S14_PASS');
+
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
