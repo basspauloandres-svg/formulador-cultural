@@ -269,3 +269,9 @@ Código funcional del candidato base `8d0984614f408890ae8868e4f70206dd467f0de9`.
 | S07: nodos guardados | PASS | Los nodos vigentes con origen `S06_VALIDATION` fueron exactamente A, B y C, los tres identificadores confirmados en S06. |
 
 `npx playwright test --config=playwright-s06.config.cjs`, Playwright 1.56.1, Chromium local, un worker, resultado `1 passed (5.3s)`. Datos sintéticos; navegador limitado al origen local. Se conserva la evidencia del intento intermedio FAIL en que Playwright reportó invisible el `<strong>` de A al medirlo directamente. Traza SHA-256 `eeda6ee5669fb4b6b1f25c507eea5b21c66a679c0591083ec9df4a805ec59647`. La aserción final verifica la tarjeta y su acción visible, además de cotejar el texto y los nodos guardados. La simulación histórica retiene su clasificación SIMULATED. Alcance exclusivamente local y focalizado en S06–S07, sin cambios funcionales, fusión ni despliegue.
+
+### S06–S07 — Verificación de Staging desde Chat (30 nov)
+
+- **PASS (local, evidencia reutilizada):** aceptación documentada en `e54358b677c95a49bde12700ca3b913c2e6c2b84`, 1 passed (5.3s), incluido detalle técnico S07 y tres nodos vigentes. No se repitió.
+- **PASS (comparación estática histórica):** frente a `ccf4d1904b327ebe5b7cb0120920b2611e23f59f`, el candidato cambia una línea en `simple_causal_ui.js` y una en `vester.js`; otros tres archivos son prueba, configuración de prueba y NCM. Esto no demuestra identidad con Staging actual.
+- **BLOCKED (Staging):** consulta a `https://vertice-cuentas-staging.onrender.com/health` falló por acceso web deshabilitado y resolución DNS local (curl 6). SHA servido no verificado; comparación contra versión viva y aceptación en Staging pendientes. No se solicitó integración ni despliegue; ningún cambio funcional, producción, cuenta ni gasto adicional. Detener hasta obtener /health desde un entorno accesible.
