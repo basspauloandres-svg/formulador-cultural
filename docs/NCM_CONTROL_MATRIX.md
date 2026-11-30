@@ -209,3 +209,7 @@ Para la revisión humana, iniciar un proyecto sintético de banda en Villamaría
 | H01-RESTORE-TUMACO | Respaldo del usuario | Formato v1 de Tumaco con sufijo (1) | P0 | Prueba aislada en memoria sobre el importador exacto | Recuperar en el navegador de destino desde Mis proyectos | `c7a7b122640e553f52c389205b1f9f01208830f5` | Comparación de identificador y 16 registros del archivo antes y después, sin cargar datos reales a Staging | Registros íntegros y última sección S11. Apertura efectiva del respaldo real en el navegador de destino pendiente | SIMULATED |
 
 La recuperación local no habilita sincronización. `/health` confirma `cloud:false`. La recuperación por cuenta entre dispositivos permanece bloqueada por la falta de un Supabase aislado gratuito y disponible.
+
+### H01 — Staging alojado para cuentas (30 nov)
+
+- `ae3fb3a95dd194143c38eeb0de8719efc64e777d` · **PARTIAL**. [Despliegue de prueba independiente](https://dashboard.render.com/web/srv-dc6rtreq1p3s73e4lej0/deploys/dep-dc6rtseq1p3s73e4lhf0). Render Free activo y /health confirma `cloud:true`, `generative_ai:false` y acceso limitado a cuentas existentes. Dos cuentas confirmadas por consulta agregada. Auth responde HTTP 200 y la tabla rechaza lectura REST anónima con HTTP 401. Las comprobaciones SQL con identidades simuladas terminaron con rollback y cero registros. Pendientes el ingreso efectivo en navegador, guardado y reapertura con A y B, prueba representativa de carga y alta del grupo.
