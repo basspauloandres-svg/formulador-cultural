@@ -91,7 +91,7 @@ function bindBody(){
 function bindTop(){
   document.querySelectorAll('[data-help]').forEach(b=>b.onclick=()=>{const type=b.dataset.help,c=currentComparison();if(type==='easy')assist('Mira únicamente estas dos situaciones. Pregúntate: si la situación A cambia, ¿es razonable pensar que la situación B también cambie? Elige la respuesta que mejor se acerque a tu criterio.');if(type==='guide')assist('Piensa en algo sencillo: ¿qué tendría que pasar para que A produzca un cambio en B? Si necesitas explicar muchos pasos intermedios, probablemente la relación sea débil o todavía no esté clara.');if(type==='why')assist(c?`Ahora estás evaluando únicamente la dirección desde “${c.source.text}” hacia “${c.target.text}”. La dirección contraria es otra decisión y se registra aparte.`:'Primero confirma al menos dos variables en S05.');if(type==='review')reviewJustification()});
   $('#showMatrix').onclick=()=>{saveCurrentJustification();state.view='matrix';saveState();renderBody()};
-  $('#calcVester').onclick=()=>{saveCurrentJustification();state.view='results';saveState();renderBody()};
+  $('#calcVester').onclick=()=>{saveCurrentJustification();state.view='results';saveState();renderBody();const warning=$('#vesterBody .vester-warning');if(warning){const prior=warning.closest('details');if(prior)prior.open=true;warning.scrollIntoView({block:'nearest'})}};
 }
 function hideLegacyFields(){const fields=$('#fields');if(!fields)return;[...fields.children].forEach(el=>{if(!el.id||el.id!=='vesterWizard'){if(el.classList?.contains('field'))el.classList.add('vester-legacy-hidden')}})}
 function inject(){
