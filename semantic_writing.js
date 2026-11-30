@@ -19,6 +19,11 @@ function objectiveProposals(text,zone){
   const rest=scarcity[1];
   return uniq(isEffect?['Mayor disponibilidad de '+rest]:['Ampliar la disponibilidad de '+rest]);
  }
+ const restricted=t.match(/^(oferta|disponibilidad|cobertura|participación|acceso)\s+(?:escas[oa]|limitad[oa]|insuficiente|reducid[oa]|restringid[oa]|baj[oa])\s+((?:de|a|en|para)\s+.+)$/i);
+ if(restricted){
+  const noun=low(restricted[1]),rest=restricted[2],article=noun==='acceso'?'el ':'la ';
+  return uniq(isEffect?['Mayor '+noun+' '+rest]:[(noun==='participación'?'Incrementar ':'Ampliar ')+article+noun+' '+rest]);
+ }
  const limited=t.match(/^(?:escas[oa]s?|limitad[oa]s?|insuficientes?|reducid[oa]s?)\s+(.+)$/i);
  if(limited&&/^(?:oferta|disponibilidad|cobertura|participación|acceso)\b/i.test(limited[1])){
   const rest=limited[1];
