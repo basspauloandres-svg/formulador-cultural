@@ -240,3 +240,18 @@ Candidato exacto `8d0984614f408890ae8868e4f70206dd467f0de9`, rama `s06-candidate
 El contexto de error de Playwright muestra la tarjeta «Punto de partida», «Construir mi proyecto» deshabilitado y el ejemplo «Formación artística». La prueba abre la URL e intenta pulsar S06 sin pasar de la bienvenida al espacio de trabajo. La evidencia local incluye `error-context.md` y `trace.zip` en `test-results/s06-candidate-S06-acceptan-4324e-fer-synthetic-local-fixture/`. SHA-256 de la traza: `d33cddd6a9fb16360770fe3deff2a8913f6f6974711a23b0a3a8b09b7162d6de`.
 
 La ejecución terminó en ese bloqueo. Se mantuvieron sin cambios la aplicación y la prueba. Se registró únicamente esta actualización de NCM en la rama candidata. Sin fusión, despliegue, activación de cuentas ni costo adicional.
+
+
+### S06–S07 — Reejecución tras abrir el espacio de trabajo (30 nov)
+
+Base de código funcional `8d0984614f408890ae8868e4f70206dd467f0de9`. Único ajuste de prueba: pulsar `#vtContinueTop` tras cargar la bienvenida. Se mantuvieron las aserciones del recorrido. Playwright 1.56.1, Chromium local, un worker, cero reintentos y tráfico del navegador limitado al servidor local.
+
+| Control | Estado | Evidencia |
+|---|---|---|
+| Aviso, visibilidad y salto en S06 | PASS | Con una valoración, «Faltan 5 comparaciones» resultó visible y dentro del área de visualización. «Ir a la primera pendiente» abrió «Comparación 2 de 6». |
+| Valoraciones dirigidas, cero y presentación de resultados | PASS | Progreso `6 de 6`, tres tarjetas visibles. Valores guardados en orden dirigido: A→B 2, B→A 2, A→C 3, C→A 0, B→C 2, C→B 1. |
+| Continuación hacia S07 | PASS | Se confirmaron las variables sintéticas A, B y C. Tras «Continuar», el contador mostró S07. El contexto de error muestra el árbol y los tres rótulos sintéticos. |
+| Resumen causal en S07 | FAIL | Aserción de visibilidad en `e2e/s06-candidate.spec.cjs:44` agotó 5 000 ms. `#causalBridgeSummary` existía en el DOM en los nueve sondeos, con visibilidad reportada como `hidden`. Resultado global: `1 failed`. |
+| Verificación final de nodos persistidos con origen S06_VALIDATION | BLOCKED | La aserción de igualdad de nodos en la línea 46 no se ejecutó. La simulación histórica conserva su estado SIMULATED. |
+
+Ejecución: `npx playwright test --config=playwright-s06.config.cjs`. Evidencia local: `test-results/s06-candidate-S06-acceptan-4324e-fer-synthetic-local-fixture/error-context.md` y `trace.zip`. SHA-256 de la traza: `30d4405ba851d120855b0f0d3f8fb7cbac22a486aefb827310c25cdd7b82de68`. Se detuvo la ejecución ante el bloqueo de S07. Sin cambios funcionales, servicios facturables, activación de cuentas, fusión ni despliegue.

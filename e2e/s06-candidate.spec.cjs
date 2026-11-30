@@ -5,6 +5,7 @@ test('S06 acceptance and S07 transfer, synthetic local fixture',async({page})=>{
  if(!['127.0.0.1','localhost'].includes(new URL(url).hostname)) throw Error('Local only');
  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
  await page.goto(url,{waitUntil:'domcontentloaded'});
+ await page.locator('#vtContinueTop').click();
  await page.evaluate(()=>{window.fcGetVesterPreparedProblems=()=>['A','B','C'].map(id=>({id,text:'Situación sintética '+id}));});
  await page.locator('#guidedJourney .guided-subsection[data-code="S06"]').click();
  const wizard=page.locator('#vesterWizard');
