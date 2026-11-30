@@ -213,3 +213,19 @@ La recuperación local no habilita sincronización. `/health` confirma `cloud:fa
 ### H01 — Staging alojado para cuentas (30 nov)
 
 - `ae3fb3a95dd194143c38eeb0de8719efc64e777d` · **PARTIAL**. [Despliegue de prueba independiente](https://dashboard.render.com/web/srv-dc6rtreq1p3s73e4lej0/deploys/dep-dc6rtseq1p3s73e4lhf0). Render Free activo y /health confirma `cloud:true`, `generative_ai:false` y acceso limitado a cuentas existentes. Dos cuentas confirmadas por consulta agregada. Auth responde HTTP 200 y la tabla rechaza lectura REST anónima con HTTP 401. Las comprobaciones SQL con identidades simuladas terminaron con rollback y cero registros. Pendientes el ingreso efectivo en navegador, guardado y reapertura con A y B, prueba representativa de carga y alta del grupo.
+
+### Revisión integral de Staging de cuentas (30 nov)
+
+Candidato probado `ccf4d1904b327ebe5b7cb0120920b2611e23f59f`. Render y /health coinciden. Sin cambios de aplicación, registros de participantes ni producción en esta revisión.
+
+| Control | Estado | Evidencia |
+|---|---|---|
+| Backend | PASS | 269 pruebas locales del candidato exacto. |
+| Navegación S01–S16 y persistencia local | PASS | Recorrido en Chromium del candidato. Un borrador nuevo no heredó datos. Se recuperaron 16 secciones preparadas con datos sintéticos y su evidencia local. |
+| S02 identificación administrativa | PASS | Solicitudes al Staging activo. Tumaco 52835 y Villamaría 17873. |
+| S06 Vester | FAIL | En escritorio, al pedir resultados con una respuesta, el texto «Faltan 5 comparaciones» está en DOM con altura cero. La acción «Ir a la primera pendiente» sí apareció. Después de responder las restantes, la prueba focalizada no pudo volver a pulsar el botón de cálculo por visibilidad. |
+| S11 a S13 y S14 | PASS | Cinco actividades distintas incorporadas y aprobadas por interfaz, recuperadas tras recarga y vinculadas al mismo objetivo y resultado. Las cinco aparecieron en cronograma y presupuesto. |
+| S12 edición de meta | FAIL | El valor esperado 35 quedó vacío en el campo de ficha técnica. Reproducido con foco en el campo y escritura explícita. La aprobación posterior quedó pendiente en este recorrido. |
+| S16 revisión y entregables | PASS | Aprobación de una formulación sintética preparada y vuelta a revisión después de editar. Descarga real DOCX, PDF, XLSX y HTML desde la interfaz; Word y PDF usaron el motor Python. El borrador permaneció idéntico. |
+| Conflicto de recuperación | PARTIAL | Aviso observado por el usuario. En simulación con la función exacta, cambiar solo la sección activa también dispara el aviso y conserva ambas copias. La causa del conflicto del usuario sigue sin determinarse. |
+| IA y recuperación documental asistida | BLOCKED | /health y /assistant/status del candidato verifican proveedor generativo desactivado. La ruta documental está disponible, pero su recorrido autenticado y la auditoría de fuentes del caso Tumaco quedan pendientes. |
