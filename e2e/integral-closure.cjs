@@ -178,7 +178,18 @@ const assert=require('node:assert/strict');
  const multiTexts=['Realizar seis talleres de ensamble','Organizar dos jornadas de práctica instrumental','Preparar materiales de formación musical','Realizar una muestra musical comunitaria','Registrar la asistencia a los talleres'];
  const approved=[];
  for(let i=0;i<multiTexts.length;i++){
-  if(i>0)await page.locator('#addAct').click();
+  if(i>0){
+   await page.locator('#addAct').click();
+   assert.equal(await idea.evaluate(el=>el===document.activeElement),true,'New activity must receive keyboard focus');
+   assert.equal(await page.locator('#s11AddStatus').innerText(),'Actividad nueva añadida.');
+   const newId=await idea.getAttribute('data-act-plain');
+   assert.ok(newId&&!approved.includes(newId),'Add must open a different activity');
+   const typed='Tumaco';
+   await page.keyboard.type(typed);
+   assert.equal(await idea.inputValue(),typed);
+   const previousTexts=await page.evaluate(ids=>ids.map(id=>draft.S11.completion_state.items.find(a=>a.id===id)?.text),approved);
+   assert.deepEqual(previousTexts,multiTexts.slice(0,i),'Typing into the new activity must preserve the previous activities');
+  }
   const field=page.locator('[data-act-text]');
   await field.fill(multiTexts[i]);
   const button=page.locator('[data-act-confirm]');
