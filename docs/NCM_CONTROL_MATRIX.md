@@ -213,3 +213,14 @@ La recuperación local no habilita sincronización. `/health` confirma `cloud:fa
 ### H01 — Staging alojado para cuentas (30 nov)
 
 - `ae3fb3a95dd194143c38eeb0de8719efc64e777d` · **PARTIAL**. [Despliegue de prueba independiente](https://dashboard.render.com/web/srv-dc6rtreq1p3s73e4lej0/deploys/dep-dc6rtseq1p3s73e4lhf0). Render Free activo y /health confirma `cloud:true`, `generative_ai:false` y acceso limitado a cuentas existentes. Dos cuentas confirmadas por consulta agregada. Auth responde HTTP 200 y la tabla rechaza lectura REST anónima con HTTP 401. Las comprobaciones SQL con identidades simuladas terminaron con rollback y cero registros. Pendientes el ingreso efectivo en navegador, guardado y reapertura con A y B, prueba representativa de carga y alta del grupo.
+
+
+### S06 — Candidato aislado de visibilidad (30 nov)
+
+| ID | Componente | Hallazgo | Prioridad | Evidencia | Corrección | Commit | Prueba | Resultado | Estado |
+|---|---|---|---|---|---|---|---|---|---|
+| S06-VIS-CAND | Vester | Aviso pendiente invisible y acceso a cálculo fallido en revisión previa de Staging | P0 | Checkpoint `ccf4d1904b327ebe5b7cb0120920b2611e23f59f`; causa exacta no demostrada | Abrir contenedor previo y desplazar aviso pendiente al área visible | `fee16f7cb90a75cc27d629f88fa0f20d115fbf70` | Lectura remota, sintaxis de ambos JS y comparación de archivos | Dos líneas sustituidas en dos archivos; sin cambios de motor | PASS (alcance estático) |
+| S06-S07-REG | Transferencia causal | Riesgo de regresión | P0 | Funciones originales ejecutadas con almacenamiento simulado y tres situaciones sintéticas | Sin cambios en transferencia | `fee16f7cb90a75cc27d629f88fa0f20d115fbf70` | Seis relaciones, cero, confirmación de dos variables | Bloqueo previo a confirmación; dos nodos transferidos; tercera variable pendiente excluida | SIMULATED |
+| S06-ACCEPT | Interfaz integral | Validación pendiente | P0 | Pruebas aisladas previas no equivalen a integración | Validar candidato completo sin datos reales ni IA | `fee16f7cb90a75cc27d629f88fa0f20d115fbf70` | Aviso tras una respuesta, salto a primera pendiente, seis comparaciones, cero y resultados; única regresión S07 | Sin ejecución integral ni despliegue autorizado | BLOCKED |
+
+Rama `s06-candidate-20261130`, sin fusión ni solicitud de despliegue. Presupuesto adicional autorizado: cero. No se activaron cuentas. Los resultados aislados de navegador reportados previamente no constituyen aceptación de Staging. No repetir controles ajenos a S06/S07.
