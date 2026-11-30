@@ -105,7 +105,7 @@ function mount(){
   const body=$('#causalValidationBody');
   if(!body)return;
   const flow=document.createElement('div');flow.id='simpleCausalFlow';root.insertBefore(flow,body);
-  const prior=document.createElement('details');prior.className='sc-prior';const priorSummary=document.createElement('summary');priorSummary.textContent='Ver respuestas anteriores';prior.appendChild(priorSummary);const vw=document.querySelector('#vesterWizard');if(vw){root.parentNode.insertBefore(prior,root);prior.appendChild(vw)}
+  const prior=document.createElement('details');prior.className='sc-prior';prior.open=true;const priorSummary=document.createElement('summary');priorSummary.textContent='Ver respuestas anteriores';prior.appendChild(priorSummary);const vw=document.querySelector('#vesterWizard');if(vw){root.parentNode.insertBefore(prior,root);prior.appendChild(vw)}
   const details=document.createElement('details');details.className='sc-technical';const summary=document.createElement('summary');summary.textContent='Ver detalle técnico';details.appendChild(summary);root.insertBefore(details,body);details.appendChild(body);details.addEventListener('toggle',()=>{body.style.display=details.open?'block':'none'});body.style.display='none';
   normalize(read());render();
 }
