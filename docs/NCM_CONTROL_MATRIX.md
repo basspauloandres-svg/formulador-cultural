@@ -273,3 +273,7 @@ Código funcional del candidato base `8d0984614f408890ae8868e4f70206dd467f0de9`.
 ### ARQ-01/02 — Optimización aislada (30 nov)
 
 Base `e54358b677c95a49bde12700ca3b913c2e6c2b84`. Rama `arq-01-02-20261130`. ARQ-02 commit `7bab4b7209060ce46cde54f559965d87e13a28e2`: guardar la misma promesa que se compara al liberar la cola; registrar manejador de éxito y error. PASS sintaxis JavaScript; SIMULATED ejecución secuencial, recuperación tras rechazo y liberación final, mediante función extraída del código candidato y promesas controladas. Sin navegador ni nube real. ARQ-01 BLOCKED para aceptación: falta inventario de mutaciones por botones y señales explícitas; no eliminar detector general hasta preservar ediciones. Sin solicitud de despliegue, fusión, activación ni gasto adicional.
+
+### ARQ-01 — Candidato de detección de cambios
+
+Commit funcional `6353f758941284a246167ff962f252c6fec038d3`. `workflow.js` conserva señales input/change y explícitas, registra contenido previo al primer clic y compara antes de persistir. PASS sintaxis; SIMULATED cinco casos: clic pasivo sin escrituras, mutación de draft, fallo, reintento, input. Inventario de 11 módulos: ninguno llama fcMarkSectionDirty; 31 ocurrencias de escritura local. Aceptación BLOCKED hasta comprobar navegador real, mutaciones asíncronas y cambios que solo existen en DOM/almacenamiento auxiliar. No afirmar mejora cuantificada. Sin despliegue ni gasto solicitado.
