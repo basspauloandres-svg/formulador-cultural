@@ -14,6 +14,16 @@ function objectiveProposals(text,zone){
   const rest=t.replace(/^acceso (?:limitado|restringido|insuficiente|reducido) a\s+/i,'');
   return uniq(isEffect?['Mayor acceso a '+rest,'Mejores condiciones de acceso a '+rest]:['Ampliar el acceso a '+rest,'Mejorar las condiciones de acceso a '+rest]);
  }
+ const scarcity=t.match(/^(?:escasez|falta|carencia|insuficiencia|ausencia) de\s+(.+)$/i);
+ if(scarcity){
+  const rest=scarcity[1];
+  return uniq(isEffect?['Mayor disponibilidad de '+rest]:['Ampliar la disponibilidad de '+rest]);
+ }
+ const limited=t.match(/^(?:escas[oa]s?|limitad[oa]s?|insuficientes?|reducid[oa]s?)\s+(.+)$/i);
+ if(limited&&/^(?:oferta|disponibilidad|cobertura|participación|acceso)\b/i.test(limited[1])){
+  const rest=limited[1];
+  return uniq(isEffect?['Mayor '+low(rest)]:['Incrementar '+(/^(?:acceso)\b/i.test(rest)?'el ':'la ')+low(rest)]);
+ }
  if(/^diferencias? en\b/i.test(t)){const rest=t.replace(/^diferencias? en\s*/i,'');out.push('Reducir las diferencias en '+rest);out.push('Disminuir las brechas observadas en '+rest)}
  else if(/^frecuencia desigual de\b/i.test(t)){const rest=t.replace(/^frecuencia desigual de\s*/i,'');out.push('Equilibrar la frecuencia de '+rest);out.push('Regularizar la frecuencia de '+rest)}
  else if(/^baja participación (?:de|en)\b/i.test(t)){out.push(t.replace(/^baja participación/i,'Incrementar la participación'))}
