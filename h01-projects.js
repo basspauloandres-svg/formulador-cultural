@@ -108,6 +108,14 @@ const openProject=target=>{
  other.opener=null;
 };
 const flush=()=>{if(typeof saveLocal==='function')saveLocal();refreshMeta()};
+const exportBackup=()=>{
+ flush();
+ const records=Object.fromEntries(keys().filter(k=>managed(k)&&!/(token|secret|password|credential|auth)/i.test(k)).map(k=>[k,rawGet(ns(current,k))]));
+ const backup={format:'VERTICE_LOCAL_PROJECT',version:1,exportedAt:new Date().toISOString(),records};
+ const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download='VERTICE-proyecto-'+current+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
 const switchTo=target=>{
  if(!parse(rawGet(registryKey),[]).some(p=>p.id===target))throw Error('Proyecto no disponible');
  if(target===current)return;
@@ -191,7 +199,7 @@ function mount(){
  open.addEventListener('pointerdown',event=>{if(event.button===0)event.preventDefault()});
  add.addEventListener('pointerdown',event=>{if(event.button===0)event.preventDefault()});
  open.onclick=safe(()=>switchTo(select.value));add.onclick=safe(create);
- box.append(info,select,open,add,status);document.querySelector('#guidedJourney').before(box);update();
+ const backup=document.createElement('button');backup.type='button';backup.id='h01Backup';backup.textContent='Descargar respaldo';backup.onclick=safe(exportBackup);box.append(info,select,open,add,backup,status);document.querySelector('#guidedJourney').before(box);update();
  window.addEventListener('storage',event=>{if(event.key===registryKey)update()});
  document.addEventListener('input',e=>{if(e.target.matches?.('[data-field]')){status.textContent='Cambios pendientes de guardar';clearTimeout(window.__h01SaveTimer);window.__h01SaveTimer=setTimeout(safe(()=>{flush();status.textContent='Guardado local';update()}),450)}});
  document.addEventListener('focusout',e=>{if(e.target.matches?.('[data-field]'))safe(()=>{flush();status.textContent='Guardado local';update()})()});
