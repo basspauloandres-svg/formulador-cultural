@@ -68,7 +68,9 @@ async function ensureProject(){
 function queueSectionSync(code=active){
   const prior=sectionSyncQueues[code]||Promise.resolve();
   const next=prior.catch(()=>{}).then(()=>syncSection(code));
-  sectionSyncQueues[code]=next.finally(()=>{if(sectionSyncQueues[code]===next)sectionSyncQueues[code]=null});
+  sectionSyncQueues[code]=next;
+  const release=()=>{if(sectionSyncQueues[code]===next)sectionSyncQueues[code]=null};
+  next.then(release,release);
   return next
 }
 window.fcQueueSectionSync=queueSectionSync;
