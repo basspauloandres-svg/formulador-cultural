@@ -15,6 +15,7 @@ class ResourceLimits:
             "export": asyncio.Semaphore(int(os.getenv("VERTICE_EXPORT_CONCURRENCY", "2"))),
             "research": asyncio.Semaphore(int(os.getenv("VERTICE_RESEARCH_CONCURRENCY", "8"))),
             "calculate": asyncio.Semaphore(4),
+            "registration": asyncio.Semaphore(12),
         }
 
     async def __call__(self, scope, receive, send):
@@ -27,6 +28,8 @@ class ResourceLimits:
             group, limit = "research", 64 * 1024
         elif path == "/vester/calculate":
             group, limit = "calculate", 512 * 1024
+        elif path == "/registro-diplomado":
+            group, limit = "registration", 4096
         else:
             return await self.app(scope, receive, send)
         async def reject(status, message):

@@ -19,6 +19,7 @@ from main import (
     assistant_status, assistant_knowledge, assistant_s02,
     assistant_s02_verify_excerpt,
 )
+from class_registration import router as class_registration_router
 from assistant_pilot import configured, isolated_auth_url, STAGING_SUPABASE_URL, SUPABASE_URL
 from automatic_assistant import GuidedRequest, guide
 from source_research import ResearchRequest, research
@@ -65,6 +66,8 @@ HEADERS = {
 }
 app = FastAPI(title="VÉRTICE — ensayo editorial aislado", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(ResourceLimits)
+
+app.include_router(class_registration_router)
 
 @app.get("/health")
 def health():
