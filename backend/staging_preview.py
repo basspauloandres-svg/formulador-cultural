@@ -90,6 +90,95 @@ async def staging_guide(payload: GuidedRequest, authorization: str = Header(defa
     return await guide(payload, authorization, allow_metered=False)
 
 
+
+# S09: bounded batch, using the existing authentication and model budget.
+import json
+import httpx
+from pydantic import BaseModel, Field
+from typing import Literal
+from assistant_pilot import verified_user, reserve, groq_key, GROQ_ENDPOINT
+from model_usage import MODEL_BUDGET
+from prompt_boundary import BOUNDARY, data_message, safe_model_content, contains_directive
+
+class ObjectiveNode(BaseModel):
+    id: str = Field(min_length=1, max_length=100)
+    text: str = Field(min_length=1, max_length=600)
+    zone: Literal["central","direct_cause","indirect_cause","direct_effect","indirect_effect"]
+    parentId: str | None = Field(default=None, max_length=100)
+
+class ObjectiveBatch(BaseModel):
+    nodes: list[ObjectiveNode] = Field(min_length=2,max_length=30)
+    pending: list[str] = Field(min_length=1,max_length=30)
+    context: str = Field(default="",max_length=1000)
+
+def validate_objective_batch(req):
+    ids = {n.id for n in req.nodes}
+    if len(ids)!=len(req.nodes) or len(set(req.pending))!=len(req.pending) or not set(req.pending)<=ids:
+        raise HTTPException(422,"Identificadores inconsistentes.")
+    if sum(n.zone=="central" for n in req.nodes)!=1 or not any(n.zone=="direct_cause" for n in req.nodes):
+        raise HTTPException(422,"Revisa el árbol de problemas.")
+    if any(n.parentId and n.parentId not in ids for n in req.nodes):
+        raise HTTPException(422,"Relación del árbol incompleta.")
+    if contains_directive(req.context) or any(contains_directive(n.text) or contains_directive(n.id) for n in req.nodes):
+        raise HTTPException(422,"Revisa las instrucciones incrustadas en el texto.")
+
+def parse_objective_batch(raw, req):
+    items=json.loads(raw)["items"]
+    if not isinstance(items,list) or len(items)!=len(req.pending):
+        raise ValueError("Incomplete batch")
+    sources={n.id:n for n in req.nodes}
+    seen=set()
+    out=[]
+    for item in items:
+        id=item["id"]
+        text=item["text"]
+        if id not in req.pending or id in seen or not isinstance(text,str):
+            raise ValueError("Invalid identity")
+        text=text.strip()
+        if not text or len(text)>400 or contains_directive(text) or re.search(r"\[POR|https?://|\*\*|[\r\n]",text,re.I):
+            raise ValueError("Invalid proposal")
+        if not set(re.findall(r"\d+",text))<=set(re.findall(r"\d+",sources[id].text)):
+            raise ValueError("New numeric claim")
+        if sources[id].zone in ("central","direct_cause") and not re.match(r"^[A-Za-zÁÉÍÓÚÑáéíóúñ]+(?:ar|er|ir)\b",text,re.I):
+            raise ValueError("Expected infinitive")
+        seen.add(id)
+        out.append({"id":id,"text":text})
+    return out
+
+@app.post("/assistant/s09/objectives")
+async def staging_objectives(req: ObjectiveBatch, authorization: str=Header(default="")):
+    user_id=await verified_user(authorization)
+    validate_objective_batch(req)
+    if not configured():
+        raise HTTPException(503,"IA no disponible. Conserva tus objetivos.")
+    if not reserve(user_id):
+        raise HTTPException(429,"Cuota temporal agotada.")
+    model=os.getenv("GROQ_MODEL","openai/gpt-oss-120b")
+    system=("Transforma conjuntamente el árbol de problemas en propuestas de objetivos culturales en español. "
+            "Respeta id y zona: central objetivo general en infinitivo; causa directa objetivo específico en infinitivo; causa indirecta medio; efectos fines esperados. "
+            "Usa parentId como contexto sin reordenar relaciones ni inferir causalidad nueva. Conserva significado, alcance y población. "
+            "No inventes datos, metas, lugares, actividades ni compromisos. Una frase breve por elemento. "
+            'Responde JSON válido con la forma {"items":[{"id":"identificador","text":"propuesta"}]} solo para los identificadores pending.'+BOUNDARY)
+    payload={"model":model,"temperature":0.1,"max_completion_tokens":3000,
+             "messages":[{"role":"system","content":system},{"role":"user","content":data_message(nodes=[n.model_dump() for n in req.nodes],pending=req.pending,context=req.context)}]}
+    if model.startswith("openai/gpt-oss-"):
+        payload.update(reasoning_effort="low",include_reasoning=False)
+    if not MODEL_BUDGET.reserve("section_draft",payload):
+        raise HTTPException(429,"Capacidad temporal agotada.")
+    try:
+        async with httpx.AsyncClient(timeout=25,follow_redirects=False) as client:
+            response=await client.post(GROQ_ENDPOINT,headers={"Authorization":"Bearer "+groq_key()},json=payload)
+        if response.status_code==429:
+            raise HTTPException(429,"Cuota del modelo agotada.")
+        response.raise_for_status()
+        data=response.json()
+        MODEL_BUDGET.observe("section_draft",data)
+        raw=safe_model_content(data["choices"][0]["message"],credential=groq_key())
+        return {"items":parse_objective_batch(raw,req),"requires_approval":True,"origin":"MODEL_PROPOSAL_UNVERIFIED"}
+    except (httpx.HTTPError,ValueError,KeyError,IndexError,TypeError):
+        raise HTTPException(502,"No se obtuvo una propuesta utilizable. Conserva tus avances.") from None
+
+
 @app.get("/{asset}")
 def asset(asset: str):
     if asset not in ASSETS and asset != "h01-projects.js":
