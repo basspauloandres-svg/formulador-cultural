@@ -11,6 +11,17 @@ const suffix=owner==='guest'?'':':account:'+encodeURIComponent(owner);
 const registryKey='vt:h01:registry:v1'+suffix,activeKey='vt:h01:active:v1'+suffix,prefix=owner==='guest'?'vt:h01:project:':'vt:h01:account:'+encodeURIComponent(owner)+':project:';
 
 const draftKey='formulador-cultural-prototipo-v1';
+const uuidPattern='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const projectIdPattern=new RegExp('^'+uuidPattern+'$');
+const backupNamePattern=new RegExp('^VERTICE-proyecto-('+uuidPattern+')(?:[ ]*[(][0-9]+[)])?[.]json$');
+const sectionPattern=/^S(?:0[1-9]|1[0-6])$/;
+const projectRecords=new Set([
+ 'activities-v1','alternatives-v1','budget-v1','causal-validation-v1','data-cleanup-version',
+ 'h01-review-inbox-v1','indicators-v1','objectives-v1','problem-tree-v1','prototipo-v1',
+ 'results-v1','risks-v1','schedule-v1','sync-meta-v1','synthesis-v1','vester-prep-v1',
+ 'vester-prep-v2','vester-v1'
+].map(key=>'formulador-cultural-'+key).concat('fc_active','vt-staging-evidence-v1'));
+const isRecord=value=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value);
 const managed=k=>typeof k==='string'&&(k.startsWith('formulador-cultural-')||k.startsWith('fc_')||k==='vt-staging-evidence-v1');
 const rawGet=k=>get.call(storage,k),rawSet=(k,v)=>set.call(storage,k,v);
 const parse=(v,f)=>{try{return JSON.parse(v)||f}catch{return f}};
@@ -110,11 +121,72 @@ const openProject=target=>{
 const flush=()=>{if(typeof saveLocal==='function')saveLocal();refreshMeta()};
 const exportBackup=()=>{
  flush();
- const records=Object.fromEntries(keys().filter(k=>managed(k)&&!/(token|secret|password|credential|auth)/i.test(k)).map(k=>[k,rawGet(ns(current,k))]));
- const backup={format:'VERTICE_LOCAL_PROJECT',version:1,exportedAt:new Date().toISOString(),records};
+ const records=Object.fromEntries(keys().filter(k=>projectRecords.has(k)).map(k=>[k,rawGet(ns(current,k))]));
+ const backup={format:'VERTICE_LOCAL_PROJECT',version:1,projectId:current,exportedAt:new Date().toISOString(),records};
  const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');
  a.href=url;a.download='VERTICE-proyecto-'+current+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+const validBackupData=(value,depth=0)=>{
+ if(depth>32)return false;
+ if(Array.isArray(value))return value.every(item=>validBackupData(item,depth+1));
+ if(!isRecord(value))return true;
+ return Object.entries(value).every(([name,item])=>{
+   if(['__proto__','prototype','constructor'].includes(name))return false;
+   if(typeof item==='string'){
+     // The existing section renderers use record IDs in DOM attributes.
+     if(/id$/i.test(name)&&/['"<>&]/.test(item))return false;
+     if(/url$/i.test(name)&&item&&!/^https?:[/][/]/i.test(item))return false;
+   }
+   return validBackupData(item,depth+1);
+ });
+};
+const validBackupRecord=(name,value)=>{
+ if(typeof value!=='string')return false;
+ if(name==='fc_active')return sectionPattern.test(value);
+ if(name==='formulador-cultural-data-cleanup-version')return true;
+ const decoded=parse(value,null);
+ const validShape=name==='vt-staging-evidence-v1'?Array.isArray(decoded)&&decoded.every(isRecord):isRecord(decoded);
+ return validShape&&validBackupData(decoded);
+};
+const importBackup=async file=>{
+ if(file.size>2097152)throw Error('El respaldo debe pesar como máximo 2 MB.');
+ const backup=parse(await file.text(),null);
+ if(backup?.format!=='VERTICE_LOCAL_PROJECT'||backup.version!==1||!isRecord(backup.records))
+   throw Error('Selecciona un respaldo JSON de VÉRTICE.');
+ if(ownerChanging||(rawGet(ownerKey)||'guest')!==owner)
+   throw Error('La cuenta cambió. Vuelve a seleccionar el respaldo.');
+ const id=backup.projectId??file.name.match(backupNamePattern)?.[1];
+ if(typeof id!=='string'||!projectIdPattern.test(id))
+   throw Error('Usa el nombre original del archivo de respaldo para recuperar el proyecto.');
+ const records=Object.entries(backup.records).filter(([name])=>projectRecords.has(name));
+ const draft=parse(backup.records[draftKey],null);
+ if(!isRecord(draft)||!Object.entries(draft).every(([code,section])=>!sectionPattern.test(code)||isRecord(section))
+    ||records.some(([name,value])=>!validBackupRecord(name,value)))
+   throw Error('El respaldo contiene registros de proyecto inválidos.');
+ const restore=()=>{
+   if(ownerChanging||(rawGet(ownerKey)||'guest')!==owner)
+     throw Error('La cuenta cambió. Vuelve a seleccionar el respaldo.');
+   const list=parse(rawGet(registryKey),[]);
+   const targetPrefix=prefix+id+':';
+   const existing=Array.from({length:storage.length},(_,i)=>key.call(storage,i)).filter(k=>k?.startsWith(targetPrefix));
+   if(existing.length||list.some(project=>project.id===id))
+     throw Error('Ya existe un proyecto con ese identificador. Se conservó el proyecto de este navegador.');
+   const now=new Date().toISOString();
+   try{
+     for(const [name,value] of records)if(name!==draftKey)rawSet(ns(id,name),value);
+     rawSet(ns(id,draftKey),backup.records[draftKey]);
+     rawSet(registryKey,JSON.stringify([...list,{
+       id,title:String(draft.S01?.nombre_del_proyecto||'Proyecto recuperado'),
+       sections:sectionCount(draft),createdAt:now,updatedAt:now
+     }]));
+   }catch(error){
+     for(const [name] of records)remove.call(storage,ns(id,name));
+     throw Error('No se pudo guardar el respaldo en este navegador. Conserva el archivo.');
+   }
+   return id;
+ };
+ return navigator.locks?navigator.locks.request(ns(id,draftKey),restore):restore();
 };
 const switchTo=target=>{
  if(!parse(rawGet(registryKey),[]).some(p=>p.id===target))throw Error('Proyecto no disponible');
@@ -199,7 +271,23 @@ function mount(){
  open.addEventListener('pointerdown',event=>{if(event.button===0)event.preventDefault()});
  add.addEventListener('pointerdown',event=>{if(event.button===0)event.preventDefault()});
  open.onclick=safe(()=>switchTo(select.value));add.onclick=safe(create);
- const backup=document.createElement('button');backup.type='button';backup.id='h01Backup';backup.textContent='Descargar respaldo';backup.onclick=safe(exportBackup);box.append(info,select,open,add,backup,status);document.querySelector('#guidedJourney').before(box);update();
+ const backup=document.createElement('button');backup.type='button';backup.id='h01Backup';backup.textContent='Descargar respaldo';backup.onclick=safe(exportBackup);backup.style.minHeight='44px';
+ const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.hidden=true;
+ const restore=document.createElement('button');restore.type='button';restore.id='h01Restore';restore.textContent='Recuperar respaldo';restore.style.minHeight='44px';
+ restore.onclick=()=>file.click();
+ file.onchange=async()=>{
+   const selected=file.files[0];
+   if(!selected)return;
+   restore.disabled=true;
+   try{
+     const id=await importBackup(selected);
+     update();select.value=id;
+     status.textContent='Respaldo recuperado en este navegador.';
+     switchTo(id);
+   }catch(error){status.textContent=error.message}
+   finally{file.value='';restore.disabled=false;}
+ };
+ box.append(info,select,open,add,backup,restore,file,status);document.querySelector('#guidedJourney').before(box);update();
  window.addEventListener('storage',event=>{if(event.key===registryKey)update()});
  document.addEventListener('input',e=>{if(e.target.matches?.('[data-field]')){status.textContent='Cambios pendientes de guardar';clearTimeout(window.__h01SaveTimer);window.__h01SaveTimer=setTimeout(safe(()=>{flush();status.textContent='Guardado local';update()}),450)}});
  document.addEventListener('focusout',e=>{if(e.target.matches?.('[data-field]'))safe(()=>{flush();status.textContent='Guardado local';update()})()});
