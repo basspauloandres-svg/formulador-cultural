@@ -224,3 +224,19 @@ La recuperación local no habilita sincronización. `/health` confirma `cloud:fa
 | S06-ACCEPT | Interfaz integral | Validación pendiente | P0 | Pruebas aisladas previas no equivalen a integración | Validar candidato completo sin datos reales ni IA | `fee16f7cb90a75cc27d629f88fa0f20d115fbf70` | Aviso tras una respuesta, salto a primera pendiente, seis comparaciones, cero y resultados; única regresión S07 | Sin ejecución integral ni despliegue autorizado | BLOCKED |
 
 Rama `s06-candidate-20261130`, sin fusión ni solicitud de despliegue. Presupuesto adicional autorizado: cero. No se activaron cuentas. Los resultados aislados de navegador reportados previamente no constituyen aceptación de Staging. No repetir controles ajenos a S06/S07.
+
+
+### S06–S07 — Ejecución local de aceptación del candidato (30 nov)
+
+Candidato exacto `8d0984614f408890ae8868e4f70206dd467f0de9`, rama `s06-candidate-20261130`. Se ejecutó únicamente `npx playwright test --config=playwright-s06.config.cjs`, con Playwright 1.56.1, Chromium local, un worker y cero reintentos. El servidor respondió en loopback con IA y nube desactivadas. La prueba restringió el tráfico del navegador al mismo origen local.
+
+| Control | Estado | Evidencia de esta ejecución |
+|---|---|---|
+| Identidad del candidato, servidor y selección | PASS | SHA verificado en Git. /health respondió HTTP 200. Playwright seleccionó 1 prueba y 1 worker. |
+| Ejecución de la prueba existente | FAIL | Código de salida 1 y `1 failed`. Tiempo límite de 45 000 ms en `e2e/s06-candidate.spec.cjs:9`. El selector de navegación S06 resolvió un botón presente con clase `guided-subsection state-missing`, pero Playwright lo encontró invisible en todos sus intentos. |
+| Aviso visible, salto, seis valoraciones dirigidas, cero y resultados de S06 | BLOCKED | El bloqueo ocurrió antes de entrar a S06 y antes de la primera aserción funcional. |
+| Transferencia y regresión S07 | BLOCKED | No se alcanzó el puente causal ni la sección S07. La simulación histórica `S06-S07-REG` conserva su estado SIMULATED y su alcance anterior. |
+
+El contexto de error de Playwright muestra la tarjeta «Punto de partida», «Construir mi proyecto» deshabilitado y el ejemplo «Formación artística». La prueba abre la URL e intenta pulsar S06 sin pasar de la bienvenida al espacio de trabajo. La evidencia local incluye `error-context.md` y `trace.zip` en `test-results/s06-candidate-S06-acceptan-4324e-fer-synthetic-local-fixture/`. SHA-256 de la traza: `d33cddd6a9fb16360770fe3deff2a8913f6f6974711a23b0a3a8b09b7162d6de`.
+
+La ejecución terminó en ese bloqueo. Se mantuvieron sin cambios la aplicación y la prueba. Se registró únicamente esta actualización de NCM en la rama candidata. Sin fusión, despliegue, activación de cuentas ni costo adicional.
