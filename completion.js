@@ -453,18 +453,26 @@ function renderS12(){
  </article><div class="didactic-nav"><button id="indPrev" ${cursors.S12===0?'disabled':''}>← Indicador anterior</button><button id="indNext">${cursors.S12>=xs.length-1?'Continuar a S13 →':'Siguiente indicador →'}</button></div>`:'<div class="completion-note"><strong>Aún no hay indicadores para revisar.</strong><p>Confirma primero resultados y actividades.</p></div>'}
  <div class="completion-toolbar"><button id="exportFull">Ver respaldo técnico en Excel</button></div></section>`;bindS12(s)
 }
+function reviseIndicatorDefinition(x,value){
+ if(String(x.indicator||'').trim()===String(value||'').trim())return;
+ const fields=['formula','unidad','lineaBase','meta','medioVerificacion','periodicidad','responsable','plazo'];
+ x.definitionHistory=[...(x.definitionHistory||[]),{at:new Date().toISOString(),indicator:x.indicator,confirmed:x.confirmed,fields:Object.fromEntries(fields.map(k=>[k,x[k]]))}].slice(-10);
+ x.indicator=value;
+ for(const k of fields)x[k]='[POR VERIFICAR]';
+ x.provenanceDetails={};x.confirmed=false;x.technicalStatus='PENDIENTE';x.verificationStatus='POR_VERIFICAR';
+}
 function bindS12(s){
  document.querySelectorAll('[data-accept-schedule]').forEach(b=>b.onclick=()=>{const [id,k]=b.dataset.acceptSchedule.split(':');const x=s.items.find(i=>i.id===id);const rec=x?.scheduleReconciliation?.fields?.[k];if(!x||!rec?.value)return;x[k]=rec.value;x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus=x.technicalStatus==='COMPLETA'&&x.confirmed?'VERIFICADO':'POR_VERIFICAR';x.provenanceDetails={...(x.provenanceDetails||{}),[k]:{source:'S13',acceptedAt:new Date().toISOString(),value:rec.value}};write('S12',s);renderS12()});
  document.querySelectorAll('[data-open-indicator-completion]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.openIndicatorCompletion);if(!x)return;x.showCompletionHelp=!x.showCompletionHelp;write('S12',s);renderS12()});
  document.querySelectorAll('[data-ind-assist]').forEach(b=>b.onclick=()=>{const [id,k,...rest]=b.dataset.indAssist.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;x[k]=rest.join(':');x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus=x.technicalStatus==='COMPLETA'&&x.confirmed?'VERIFICADO':'POR_VERIFICAR';write('S12',s);renderS12()});
  document.querySelectorAll('[data-ind-keep-pending]').forEach(b=>b.onclick=()=>{const [id,k]=b.dataset.indKeepPending.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;x[k]='[POR VERIFICAR]';x.technicalStatus='PENDIENTE';x.verificationStatus='POR_VERIFICAR';write('S12',s);renderS12()});
  document.querySelectorAll('[data-ind-help]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indHelp);if(!x)return;x.showHelp=!x.showHelp;write('S12',s);renderS12()});
- document.querySelectorAll('[data-use-indicator]').forEach(b=>b.onclick=()=>{const [id,idx]=b.dataset.useIndicator.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;const g=indicatorHelp(x),v=(g.suggestions||[])[Number(idx)];if(v){x.indicator=v;x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE';x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';x.showHelp=false;write('S12',s);renderS12()}});
+ document.querySelectorAll('[data-use-indicator]').forEach(b=>b.onclick=()=>{const [id,idx]=b.dataset.useIndicator.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;const g=indicatorHelp(x),v=(g.suggestions||[])[Number(idx)];if(v){reviseIndicatorDefinition(x,v);x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE';x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';x.showHelp=false;write('S12',s);renderS12()}});
  document.querySelectorAll('[data-ind-field]').forEach(el=>{
   el.oninput=()=>{
    const [id,k]=el.dataset.indField.split(':'),x=s.items.find(i=>i.id===id);
    if(!x)return;
-   x[k]=el.value.trim()||'[POR VERIFICAR]';
+   if(k==='indicator')reviseIndicatorDefinition(x,el.value.trim()||'[POR VERIFICAR]');else x[k]=el.value.trim()||'[POR VERIFICAR]';
    if(k==='indicator'){x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE'}
    const quality=indicatorQuality(x);
    x.technicalStatus=quality.ok?'COMPLETA':'PENDIENTE';
