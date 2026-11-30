@@ -17,7 +17,13 @@ const parse=(v,f)=>{try{return JSON.parse(v)||f}catch{return f}};
 let registry=parse(rawGet(registryKey),[]);
 // The URL anchors each document to its project even when another tab changes selection.
 const requested=new URL(location.href).searchParams.get('project');
-let id=registry.some(p=>p.id===requested)?requested:rawGet(activeKey);
+// If the active pointer is absent or stale, resume an existing project
+// in the same owner namespace rather than creating a new blank project.
+const remembered=rawGet(activeKey);
+let id=registry.some(p=>p.id===requested)?requested:
+ registry.some(p=>p.id===remembered)?remembered:
+ [...registry].filter(p=>p&&typeof p.id==='string'&&p.id)
+ .sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')))[0]?.id;
 const uuid=()=>crypto.randomUUID();
 const ns=(p,k)=>prefix+p+':'+k;
 if(!registry.some(p=>p.id===id)){
@@ -30,6 +36,7 @@ if(!registry.some(p=>p.id===id)){
  rawSet(registryKey,JSON.stringify(registry));rawSet(activeKey,id);
 }
 const current=id;
+rawSet(activeKey,current);
 const sectionStateContent={
  vester_preparation:['items'],vester_preparation_v2:['items'],
  vester_state:['selected','relations'],causal_validation:['pairs'],
@@ -161,7 +168,7 @@ function mount(){
  const select=document.createElement('select');select.id='h01ProjectSelect';select.setAttribute('aria-label','Mis proyectos');select.style.cssText='max-width:100%;min-width:0;flex:1 1 160px';
  const open=document.createElement('button');open.type='button';open.id='h01Continue';open.textContent='Continuar proyecto';
  const add=document.createElement('button');add.type='button';add.id='h01New';add.textContent='Nuevo proyecto';add.className='primary';
- const status=document.createElement('span');status.className='auth-help';status.setAttribute('role','status');status.textContent='Guardado en este navegador';
+ const status=document.createElement('span');status.className='auth-help';status.setAttribute('role','status');status.textContent=owner==='guest'?'Proyectos locales sin sesión. Si guardaste con una cuenta, inicia sesión con esa misma cuenta.':'Proyectos locales de tu cuenta, en este navegador.';
  const update=()=>{const list=window.fcLocalProjects(),item=list.find(p=>p.id===current),selected=select.value||current;const signature=JSON.stringify(list.map(p=>[p.id,p.title]));if(select.dataset.signature!==signature){select.replaceChildren(...list.map(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.title;return o}));select.value=list.some(p=>p.id===selected)?selected:current;select.dataset.signature=signature}detail.textContent=(item?.title||'Proyecto sin nombre')+' · '+(item?.sections||0)+'/16 secciones con registro · '+(item?.updatedAt?new Date(item.updatedAt).toLocaleString('es-CO'):'');};
  const safe=fn=>()=>{try{fn()}catch(e){status.textContent='No se pudo guardar o cambiar de proyecto. Conserva esta página y revisa el almacenamiento.';console.error(e)}};
  // Preserve the clicked control during the input blur/autosave cycle. The
@@ -170,6 +177,7 @@ function mount(){
  add.addEventListener('pointerdown',event=>{if(event.button===0)event.preventDefault()});
  open.onclick=safe(()=>switchTo(select.value));add.onclick=safe(create);
  box.append(info,select,open,add,status);document.querySelector('#guidedJourney').before(box);update();
+ window.addEventListener('storage',event=>{if(event.key===registryKey)update()});
  document.addEventListener('input',e=>{if(e.target.matches?.('[data-field]')){status.textContent='Cambios pendientes de guardar';clearTimeout(window.__h01SaveTimer);window.__h01SaveTimer=setTimeout(safe(()=>{flush();status.textContent='Guardado local';update()}),450)}});
  document.addEventListener('focusout',e=>{if(e.target.matches?.('[data-field]'))safe(()=>{flush();status.textContent='Guardado local';update()})()});
  const observer=new MutationObserver(()=>{update();territoryWarning()});observer.observe(document.querySelector('#fields'),{childList:true});document.addEventListener('input',e=>{if(e.target.matches?.('[data-field]'))territoryWarning()});territoryWarning();
