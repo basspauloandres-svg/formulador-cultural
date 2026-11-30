@@ -271,19 +271,22 @@ function bindS10(s){
  $('#altPrev')&&($('#altPrev').onclick=()=>{cursors.S10=Math.max(0,cursors.S10-1);renderS10()});$('#altNext')&&($('#altNext').onclick=()=>{cursors.S10=Math.min(s.items.length-1,cursors.S10+1);renderS10()});
  $('#goS11')?.addEventListener('click',()=>window.fcNavigate?.('S11'))
 }
-function renderS11(){
+function renderS11({addedActivityId}={}){
  const host=$('#fields');if(!host)return;const s=ensureS11(),xs=s.items||[];cursors.S11=Math.min(cursors.S11,Math.max(0,xs.length-1));const x=xs[cursors.S11],ctx=x?activityContext(x):null,help=x?activityHelp(x,s):null,suff=x?activitySufficiencyFor(x,s):null,writingReview=x&&window.fcWriting?.activityWritingReview?window.fcWriting.activityWritingReview(x.text):{ok:true,issues:[]},focusedResult=focusedResultId?confirmedResults().find(r=>r.id===focusedResultId):null,focusedHasActivity=focusedResult?xs.some(a=>a.resultId===focusedResult.id):false;
  host.innerHTML=`<section id="completionS11" class="completion-wrap didactic-flow">
  <div class="didactic-intro"><strong>Construir las actividades desde el objetivo</strong><p>Trabajaremos un resultado por vez. Puedes escribir con tus propias palabras y el sistema te ayudará a convertir la idea en una actividad técnicamente formulada.</p></div>
  ${focusedResult?`<div class="s16-focus-banner"><strong>Corrección solicitada desde S16</strong><p>Resultado pendiente: ${esc(focusedResult.text)}</p>${focusedHasActivity?'<span>Ya existe una actividad vinculada. Revísala en esta pantalla.</span>':'<button type="button" id="focusCreateActivity">Crear actividad para este resultado</button>'}</div>`:''}
  ${x?`<div class="didactic-progress">Actividad ${cursors.S11+1} de ${xs.length}</div>
  <article class="didactic-card activity-assistant-card">
+  <p role="status" id="s11AddStatus"></p>
   <details class="trace-context" open><summary>Viene de</summary><div class="trace-context-grid"><p><b>Problema central</b><span>${esc(ctx.problem)}</span></p><p><b>Causa directa</b><span>${esc(ctx.cause)}</span></p><p><b>Objetivo específico</b><span>${esc(ctx.objective)}</span></p><p><b>Resultado esperado</b><span>${esc(ctx.result)}</span></p></div></details>
   ${activityLinkerHtml(x)}
   <div class="didactic-question">¿Qué debe ocurrir para lograr este resultado?</div>
-  <p class="assistant-lead">Responde con ideas sencillas. El sistema las convertirá en actividades bien formuladas.</p>
+  <p class="assistant-lead">Una actividad es una acción concreta que puedes realizar. Piensa primero qué harás para producir el resultado. Ejemplo: realizar seis talleres de trombón. Escribe solo lo que ya has decidido; las fechas y costos se completan después.</p>
   <label class="didactic-main-label">Tu idea<textarea data-act-plain="${x.id}" placeholder="Ejemplo: Se necesitan 6 talleres de trombón.">${esc(x.plainText||'')}</textarea></label>
-  <div class="activity-ai-actions"><button type="button" data-act-help="${x.id}">Ayúdame con IA</button><button type="button" data-act-convert="${x.id}" ${x.plainText?'':'disabled'}>Convertir en actividad técnica</button></div>
+  <div class="activity-ai-actions"><button type="button" data-act-help="${x.id}">Ver ejemplos y preguntas de ayuda</button><button type="button" data-act-convert="${x.id}" ${x.plainText?.trim()?'':'disabled'}>Preparar mi actividad</button></div>
+  <p class="assistant-lead">Esta opción redacta la actividad abierta. Para crear otra, usa «Añadir otra actividad para este resultado».</p>
+  ${window.FC_LOCAL_PROJECTS?`<div class="indicator-field-guide"><strong>Asistencia contextual</strong><p>La IA puede sugerir una acción a partir de tu resultado, objetivo e idea. La propuesta es editable y requiere tu aprobación.</p><button type="button" data-act-ai="${esc(x.id)}">Proponer actividad con IA</button><div role="status" data-act-ai-status="${esc(x.id)}"></div></div>`:''}
   <div class="writing-help-panel ${x.showActivityHelp?'':'hidden'}" data-act-help-panel="${x.id}">
     <strong>Ayuda basada en este proyecto</strong>
     <div class="writing-source">
@@ -305,11 +308,53 @@ function renderS11(){
   <details class="didactic-detail"><summary>Agregar una observación</summary><textarea data-act-note="${x.id}" placeholder="Opcional">${esc(x.note||'')}</textarea></details>
  </article>
  <div class="didactic-nav"><button id="actPrev" ${cursors.S11===0?'disabled':''}>← Anterior</button><button id="actNext" ${cursors.S11>=xs.length-1?'disabled':''}>Siguiente →</button></div>`:'<div class="completion-note"><strong>Faltan resultados aprobados.</strong><p>Confirma primero al menos un resultado derivado de un objetivo específico.</p></div>'}
- <div class="completion-toolbar"><button id="addAct">+ Añadir otra actividad para este resultado</button><button id="goS12" class="primary" ${xs.some(i=>i.confirmed)?'':'disabled'}>Continuar a indicadores</button></div></section>`;bindS11(s)
+ <div class="completion-toolbar"><button id="addAct">+ Añadir otra actividad para este resultado</button><button id="goS12" class="primary" ${xs.some(i=>i.confirmed)?'':'disabled'}>Continuar a indicadores</button></div></section>`;
+ bindS11(s);
+ if(addedActivityId && x?.id===addedActivityId){
+  const editor=host.querySelector('[data-act-plain]');
+  editor?.focus();
+  continueView(editor);
+  const status=host.querySelector('#s11AddStatus');
+  if(status)status.textContent='Actividad nueva añadida.';
+ }
 }
 function bindS11(s){
+ document.querySelectorAll('[data-act-ai]').forEach(b=>b.onclick=async()=>{
+  const id=b.dataset.actAi,x=s.items.find(i=>i.id===id);
+  if(!x||!x.resultId||!x.objectiveId||b.disabled)return;
+  const project=window.fcLocalProjectId?.(),snapshot=JSON.stringify(read('S11')),ctx=activityProjectContext(x,s);
+  const status=b.parentElement.querySelector('[role="status"]');
+  b.disabled=true;status.textContent='Preparando propuesta contextual…';
+  try{
+   const {data}=await sb.auth.getSession();
+   if(!data?.session?.access_token)throw Error('Inicia sesión para usar la IA.');
+   const response=await fetch('/assistant/s11/activity',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({objective:String(ctx.objective).slice(0,600),result:String(ctx.result).slice(0,600),idea:String(ctx.plainText||x.text||'').slice(0,800),existing:ctx.existingActivities.slice(0,12).map(v=>String(v).slice(0,800))})});
+   const result=await response.json();
+   if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'No se obtuvo la propuesta.');
+   if(active!=='S11'||window.fcLocalProjectId?.()!==project||JSON.stringify(read('S11'))!==snapshot||!b.isConnected)throw Error('El proyecto cambió. Se conservaron tus avances.');
+   status.replaceChildren();
+   const text=document.createElement('p');text.textContent=result.activity;
+   const reason=document.createElement('p');reason.textContent=result.explanation;
+   const question=document.createElement('p');question.textContent=result.question||'';
+   const accept=document.createElement('button');accept.type='button';accept.textContent='Usar esta propuesta editable';
+   accept.onclick=()=>{if(active!=='S11'||window.fcLocalProjectId?.()!==project||JSON.stringify(read('S11'))!==snapshot)return;const review=window.fcWriting?.activityWritingReview?.(result.activity);if(review&&!review.ok){status.textContent='La propuesta necesita una redacción más precisa. Conserva tu actividad.';return}x.text=result.activity;x.confirmed=false;x.source='propuesta_modelo';x.provenance='MODEL_PROPOSAL_UNVERIFIED';x.context=activityStoredContext(x,s);x.updatedAt=new Date().toISOString();write('S11',s);renderS11()};
+   status.append(text,reason,question,accept);
+  }catch(e){status.textContent=e.message||'No se obtuvo la propuesta. Usa las ayudas locales.'}
+  finally{b.disabled=false}
+ });
+
  $('#focusCreateActivity')&&($('#focusCreateActivity').onclick=()=>{const r=confirmedResults().find(x=>x.id===focusedResultId);if(!r)return;const id=`ACT${s.items.length+1}-${Date.now().toString().slice(-4)}`;s.items.push({id,activityId:id,objectiveId:r.objectiveId||'',objectiveText:r.objectiveText||'',causeId:r.causeId||r.objectiveId||'',resultId:r.id,resultText:r.text||'[POR VERIFICAR]',text:'',plainText:'',confirmed:false,status:'manual',source:'usuario',provenance:'correccion_s16',note:'',showActivityHelp:true,updatedAt:null});cursors.S11=s.items.length-1;focusedResultId='';write('S11',s);renderS11()});
- document.querySelectorAll('[data-act-plain]').forEach(el=>el.oninput=()=>{const x=s.items.find(i=>i.id===el.dataset.actPlain);x.plainText=el.value;x.confirmed=false;write('S11',s)});
+ document.querySelectorAll('[data-act-plain]').forEach(el=>{
+  const prepare=el.closest('.activity-assistant-card')?.querySelector('[data-act-convert]');
+  el.oninput=()=>{
+   const x=s.items.find(i=>i.id===el.dataset.actPlain);
+   if(!x)return;
+   x.plainText=el.value;
+   x.confirmed=false;
+   if(prepare)prepare.disabled=!x.plainText.trim();
+   write('S11',s);
+  };
+ });
  document.querySelectorAll('[data-act-text]').forEach(el=>el.oninput=()=>{const x=s.items.find(i=>i.id===el.dataset.actText);if(!x)return;x.text=el.value.trim();x.confirmed=false;x.source='usuario_editado';x.updatedAt=new Date().toISOString();write('S11',s)});
  document.querySelectorAll('[data-act-note]').forEach(el=>el.oninput=()=>{const x=s.items.find(i=>i.id===el.dataset.actNote);if(!x)return;x.note=el.value.trim();write('S11',s)});
  document.querySelectorAll('[data-act-help]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.actHelp);x.showActivityHelp=!x.showActivityHelp;write('S11',s);renderS11()});
@@ -318,7 +363,7 @@ function bindS11(s){
  document.querySelectorAll('[data-act-link-result]').forEach(b=>b.onclick=()=>{const parts=b.dataset.actLinkResult.split(':');const x=s.items.find(i=>i.id===parts[0]);if(linkActivityToResult(x,parts[1])){write('S11',s);renderS11()}});
  document.querySelectorAll('[data-act-confirm]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.actConfirm);if(!x)return;const editor=document.querySelector('[data-act-text="'+x.id+'"]');if(editor){x.text=editor.value.trim();x.source='usuario_editado'}const note=document.querySelector('[data-act-note="'+x.id+'"]');if(note)x.note=note.value.trim();const linked=!!x.resultId&&!!x.objectiveId,review=window.fcWriting?.activityWritingReview?window.fcWriting.activityWritingReview(x.text):{ok:true,issues:[]};x.confirmed=linked&&review.ok&&!!x.text.trim()&&!window.fcWriting?.isPlaceholder?.(x.text);if(!linked){alert('Antes de aprobar esta actividad, debe quedar vinculada a un objetivo específico y a un resultado.')}else if(!review.ok){alert('Acorta la actividad antes de aprobarla: '+review.issues.join(' '))}else if(!x.confirmed){alert('Antes de aprobar la actividad, reemplaza la marca [POR REVISAR] por una acción concreta.')}x.updatedAt=new Date().toISOString();write('S11',s);sync('S11');renderS11()});
  document.querySelectorAll('[data-act-delete]').forEach(b=>b.onclick=()=>{s.items=s.items.filter(i=>i.id!==b.dataset.actDelete);cursors.S11=Math.max(0,Math.min(cursors.S11,s.items.length-1));write('S11',s);renderS11()});
- $('#addAct')&&($('#addAct').onclick=()=>{const current=s.items[cursors.S11],id=`ACT${s.items.length+1}-${Date.now().toString().slice(-4)}`,item={id,activityId:id,objectiveId:current?.objectiveId||'',objectiveText:current?.objectiveText||'',causeId:current?.causeId||current?.objectiveId||'',resultId:current?.resultId||'',resultText:current?.resultText||'[POR VERIFICAR]',text:'',plainText:'',confirmed:false,status:'manual',source:'usuario',provenance:'actividad_adicional',note:'',showActivityHelp:true,updatedAt:null};s.items.push(item);item.context=activityStoredContext(item,s);cursors.S11=s.items.length-1;write('S11',s);renderS11()});
+ $('#addAct')&&($('#addAct').onclick=()=>{const current=s.items[cursors.S11],id=`ACT${s.items.length+1}-${Date.now().toString().slice(-4)}`,item={id,activityId:id,objectiveId:current?.objectiveId||'',objectiveText:current?.objectiveText||'',causeId:current?.causeId||current?.objectiveId||'',resultId:current?.resultId||'',resultText:current?.resultText||'[POR VERIFICAR]',text:'',plainText:'',confirmed:false,status:'manual',source:'usuario',provenance:'actividad_adicional',note:'',showActivityHelp:true,updatedAt:null};s.items.push(item);item.context=activityStoredContext(item,s);cursors.S11=s.items.length-1;write('S11',s);renderS11({addedActivityId:id})});
  $('#actPrev')&&($('#actPrev').onclick=()=>{cursors.S11=Math.max(0,cursors.S11-1);renderS11()});$('#actNext')&&($('#actNext').onclick=()=>{cursors.S11=Math.min(s.items.length-1,cursors.S11+1);const next=s.items[cursors.S11];renderS11();const id=next?.id;if(!id){continueView('#completionS11');return}const target=!String(next.text||'').trim()?'[data-act-plain="'+id+'"]':!next.confirmed?'[data-act-confirm="'+id+'"]':'.didactic-card';continueView(target,'#completionS11 .didactic-card')});
  $('#goS12')?.addEventListener('click',async()=>{if(typeof window.fcNavigate==='function')await window.fcNavigate('S12');continueView('#completionS12 .didactic-card','#completionS12')})
 }
@@ -338,7 +383,7 @@ function indicatorHelp(x){
 }
 function indicatorQuality(x){return window.fcWriting?.indicatorQuality?window.fcWriting.indicatorQuality(x):{ok:false,issues:['Completa los datos del indicador.']}}
 function indicatorMissingFields(x){
- const miss=v=>!String(v||'').trim()||/^\s*\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b/i.test(String(v||''));
+ const miss=v=>!String(v??'').trim()||/^\s*\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b/i.test(String(v||''));
  const defs=[
   ['formula','Fórmula o criterio','¿Cómo se obtiene este dato a partir del indicador?'],
   ['unidad','Unidad de medida','¿En qué unidad debe expresarse el resultado del indicador?'],
@@ -441,7 +486,9 @@ function renderS12(){
   <div class="didactic-context">${esc(x.linkedText||x.activityText||'')}</div>
   <div class="battery-overview"><small>Batería sugerida para este elemento</small><div>${same.map(i=>`<button type="button" data-ind-jump="${i.id}" class="${i.id===x.id?'selected ':''}${i.confirmed&&i.selected?'approved':i.selected===false?'skipped':'pending'}">${i.confirmed&&i.selected?'✓ ':i.selected===false?'— ':'○ '}${esc((i.indicatorFamily||'indicador').replaceAll('_',' '))}</button>`).join('')}</div><p class="indicator-approval-progress"><b>${same.filter(i=>i.confirmed&&i.selected).length}</b> aprobado(s) · <b>${same.filter(i=>i.selected!==false&&!i.confirmed).length}</b> pendiente(s) · <b>${same.filter(i=>i.selected===false).length}</b> no seleccionado(s)</p></div>
   <div class="proposal-box"><small>Propuesta del sistema</small><p class="indicator-main-question">${esc(g.question)}</p><label class="didactic-main-label">Indicador<textarea data-ind-field="${x.id}:indicator">${esc(x.indicator)}</textarea></label><p>${esc(g.purpose)}</p><div class="indicator-help"><button type="button" data-ind-help="${x.id}">Ayúdame a formularlo</button><div class="writing-help-panel ${x.showHelp?'':'hidden'}" data-ind-help-panel="${x.id}"><strong>Ayuda basada en este proyecto</strong>${g.context?.objectiveText?'<p><small>Objetivo:</small> '+esc(g.context.objectiveText)+'</p>':''}${g.context?.resultText?'<p><small>Resultado:</small> '+esc(g.context.resultText)+'</p>':''}${g.context?.activityText?'<p><small>Actividad:</small> '+esc(g.context.activityText)+'</p>':''}${g.context?.population?'<p><small>Población:</small> '+esc(g.context.population)+'</p>':''}${g.context?.territory?'<p><small>Territorio:</small> '+esc(g.context.territory)+'</p>':''}<div class="writing-proposals">${(g.suggestions||[]).map((v,i)=>`<article><small>Propuesta ${i+1}</small><p>${esc(v)}</p><button type="button" data-use-indicator="${x.id}:${i}">Usar esta propuesta</button></article>`).join('')}</div></div></div></div>
+  <div class="indicator-field-guide"><strong>Cómo completar este indicador</strong><p><b>Fórmula:</b> operación que permite calcularlo.</p><p><b>Unidad:</b> cómo se expresa el valor (porcentaje, personas u otra unidad).</p><p><b>Línea base:</b> valor inicial del mismo indicador antes de ejecutar el proyecto. Si mide ejecución de talleres nuevos y aún no comienzan, puede ser 0 %. Si mide asistencia o aprendizaje, registra una medición inicial pertinente o deja [POR VERIFICAR].</p><p><b>Meta:</b> valor que te comprometes a alcanzar en la misma unidad.</p><p><b>Medio de verificación:</b> registro real que permitirá comprobarlo.</p><p><b>Periodicidad, plazo y responsable:</b> cuándo medirás, cuándo debe estar comprobado y quién registrará el dato.</p><p>Aprueba la definición cuando sea adecuada. Conserva los datos desconocidos como [POR VERIFICAR].</p></div>
   <div class="indicator-status-summary"><span class="indicator-definition-status ${x.confirmed?'ok':'pending'}">${x.confirmed?'Indicador aprobado ✓':'Indicador pendiente de aprobación'}</span><span class="indicator-technical-status ${q.ok?'ok':'pending'}">${q.ok?'Ficha técnica completa ✓':'Ficha técnica: '+q.issues.length+' dato(s) pendiente(s)'}</span></div><div class="indicator-quality ${q.ok?'ok':'pending'}"><strong>${q.ok?'Ficha técnica completa':x.confirmed?'El indicador ya está aprobado; faltan datos técnicos':'Puedes aprobar la definición aunque falten datos técnicos'}</strong><p>${q.ok?'Los elementos técnicos mínimos están completos.':'Los campos [POR VERIFICAR] quedan visibles para la revisión final y no anulan la aprobación de la definición del indicador.'}</p>${!q.ok?'<div class="indicator-progress-hint"><span>Estado actual:</span><b>'+(x.confirmed?'Aprobación registrada. Resuelve los datos técnicos que puedas sustentar.':'Revisa la definición y pulsa “Aprobar este indicador”.')+'</b></div>':''}</div>
+  ${!q.ok?`<div class="indicator-field-guide"><strong>Completa la ficha a partir de tu proyecto</strong><p>Revisa una propuesta de fórmula, unidad y otros datos derivados de la dimensión del indicador. Solo se completarán campos pendientes; las metas, línea base, responsables y medios de verificación deberán confirmarse por separado.</p><button type="button" data-ind-preview-batch="${x.id}">Preparar propuesta de ficha</button>${x.showBatchPreview?indicatorBatchHtml(x):''}</div>`:''}
   ${!q.ok?'<button type="button" class="indicator-complete-btn" data-open-indicator-completion="'+x.id+'">Completar datos pendientes con ayuda</button>':''}
   <div class="indicator-completion-panel ${x.showCompletionHelp?'':'hidden'}" data-indicator-completion-panel="${x.id}">${indicatorAssistHtml(x)}</div>
   <details class="indicator-tech-detail"><summary>Ver y completar ficha técnica</summary>
@@ -449,21 +496,74 @@ function renderS12(){
    <div class="completion-grid"><label>Fórmula o criterio<textarea data-ind-field="${x.id}:formula">${esc(x.formula)}</textarea></label><label>Unidad<textarea data-ind-field="${x.id}:unidad">${esc(x.unidad)}</textarea></label><label>Línea base<textarea data-ind-field="${x.id}:lineaBase">${esc(x.lineaBase)}</textarea></label><label>Meta<textarea data-ind-field="${x.id}:meta">${esc(x.meta)}</textarea></label><label>Medio de verificación<textarea data-ind-field="${x.id}:medioVerificacion">${esc(x.medioVerificacion)}</textarea></label><label>Periodicidad<textarea data-ind-field="${x.id}:periodicidad">${esc(x.periodicidad)}</textarea></label><label>Responsable<textarea data-ind-field="${x.id}:responsable">${esc(x.responsable)}</textarea></label><label>Plazo<textarea data-ind-field="${x.id}:plazo">${esc(x.plazo)}</textarea></label></div>
    ${(x.verificationSuggestions||[]).length?`<div class="verification-suggestions"><small>Fuentes que podrían servir, si existen en tu proyecto:</small>${x.verificationSuggestions.map((v,i)=>`<button type="button" data-use-verification="${x.id}:${i}">${esc(v)}</button>`).join('')}</div>`:''}
   </details>
-  <div class="didactic-actions">${x.confirmed&&x.selected?'<span class="indicator-approved-action">Indicador aprobado ✓</span><button type="button" data-ind-reopen="'+x.id+'">Reabrir para editar la definición</button>':'<button data-ind-confirm="'+x.id+'" class="primary">Aprobar este indicador</button>'}<button type="button" data-ind-skip="${x.id}">${x.selected||x.confirmed?'No usar esta propuesta':'Propuesta no seleccionada'}</button></div>
+  <div class="didactic-actions"><span class="indicator-approved-action" ${x.confirmed&&x.selected?'':'hidden'}>Indicador aprobado ✓</span><button type="button" data-ind-reopen="${x.id}" ${x.confirmed&&x.selected?'':'hidden'}>Reabrir para editar la definición</button><button type="button" data-ind-confirm="${x.id}" class="primary" ${x.confirmed&&x.selected?'hidden':''}>Aprobar este indicador</button><button type="button" data-ind-skip="${x.id}">${x.selected||x.confirmed?'No usar esta propuesta':'Propuesta no seleccionada'}</button></div>
  </article><div class="didactic-nav"><button id="indPrev" ${cursors.S12===0?'disabled':''}>← Indicador anterior</button><button id="indNext">${cursors.S12>=xs.length-1?'Continuar a S13 →':'Siguiente indicador →'}</button></div>`:'<div class="completion-note"><strong>Aún no hay indicadores para revisar.</strong><p>Confirma primero resultados y actividades.</p></div>'}
  <div class="completion-toolbar"><button id="exportFull">Ver respaldo técnico en Excel</button></div></section>`;bindS12(s)
 }
+function reviseIndicatorDefinition(x,value){
+ if(String(x.indicator||'').trim()===String(value||'').trim())return;
+ const fields=['formula','unidad','lineaBase','meta','medioVerificacion','periodicidad','responsable','plazo'];
+ x.definitionHistory=[...(x.definitionHistory||[]),{at:new Date().toISOString(),indicator:x.indicator,confirmed:x.confirmed,fields:Object.fromEntries(fields.map(k=>[k,x[k]]))}].slice(-10);
+ x.indicator=value;
+ for(const k of fields)x[k]='[POR VERIFICAR]';
+ x.provenanceDetails={};x.confirmed=false;x.technicalStatus='PENDIENTE';x.verificationStatus='POR_VERIFICAR';
+}
+function indicatorBatchValues(x){
+ const ctx=indicatorProjectContext(x),assist=window.fcWriting?.indicatorFieldAssist?.(x.linkedText||x.activityText||'',x.linkedType||'Actividad',x.indicatorFamily,ctx,x)||{};
+ const battery=window.fcWriting?.indicatorBattery?.(x.linkedText||x.activityText||'',x.linkedType||'Actividad',ctx)||[];
+ const candidate=battery.find(v=>v.indicatorFamily===x.indicatorFamily);
+ // A template is only valid for its own unchanged definition, not a custom measure.
+ const normalize=v=>String(v||'').trim().replace(/\\s+/g,' ').replace(/[.]+$/,'').toLowerCase();
+ if(!candidate||normalize(candidate.indicator)!==normalize(x.indicator))return [];
+ const allowed=new Set(['formula','unidad']);
+ return indicatorMissingFields(x).filter(([k])=>allowed.has(k)&&assist[k]?.length===1).map(([k,label])=>({k,label,value:assist[k][0]}));
+}
+function indicatorBatchHtml(x){
+ const values=indicatorBatchValues(x);
+ if(!values.length)return '<p>No hay datos de cálculo que podamos completar con seguridad. Usa las ayudas por campo.</p>';
+ return '<div class="indicator-batch-preview">'+values.map(v=>'<p><strong>'+esc(v.label)+':</strong> '+esc(v.value)+'</p>').join('')+'<p>Estas son propuestas de cálculo, no datos comprobados de ejecución.</p><button type="button" data-ind-apply-batch="'+esc(x.id)+'">Aceptar estas propuestas</button></div>';
+}
 function bindS12(s){
+ document.querySelectorAll('[data-ind-preview-batch]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indPreviewBatch);if(!x)return;x.showBatchPreview=!x.showBatchPreview;write('S12',s);renderS12()});
+ document.querySelectorAll('[data-ind-apply-batch]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indApplyBatch);if(!x)return;const values=indicatorBatchValues(x);if(!values.length)return;for(const v of values){x[v.k]=v.value;x.provenanceDetails={...(x.provenanceDetails||{}),[v.k]:{source:'propuesta_operativa_aceptada',acceptedAt:new Date().toISOString(),value:v.value}}}x.showBatchPreview=false;x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';write('S12',s);renderS12()});
+
  document.querySelectorAll('[data-accept-schedule]').forEach(b=>b.onclick=()=>{const [id,k]=b.dataset.acceptSchedule.split(':');const x=s.items.find(i=>i.id===id);const rec=x?.scheduleReconciliation?.fields?.[k];if(!x||!rec?.value)return;x[k]=rec.value;x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus=x.technicalStatus==='COMPLETA'&&x.confirmed?'VERIFICADO':'POR_VERIFICAR';x.provenanceDetails={...(x.provenanceDetails||{}),[k]:{source:'S13',acceptedAt:new Date().toISOString(),value:rec.value}};write('S12',s);renderS12()});
  document.querySelectorAll('[data-open-indicator-completion]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.openIndicatorCompletion);if(!x)return;x.showCompletionHelp=!x.showCompletionHelp;write('S12',s);renderS12()});
  document.querySelectorAll('[data-ind-assist]').forEach(b=>b.onclick=()=>{const [id,k,...rest]=b.dataset.indAssist.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;x[k]=rest.join(':');x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus=x.technicalStatus==='COMPLETA'&&x.confirmed?'VERIFICADO':'POR_VERIFICAR';write('S12',s);renderS12()});
  document.querySelectorAll('[data-ind-keep-pending]').forEach(b=>b.onclick=()=>{const [id,k]=b.dataset.indKeepPending.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;x[k]='[POR VERIFICAR]';x.technicalStatus='PENDIENTE';x.verificationStatus='POR_VERIFICAR';write('S12',s);renderS12()});
  document.querySelectorAll('[data-ind-help]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indHelp);if(!x)return;x.showHelp=!x.showHelp;write('S12',s);renderS12()});
- document.querySelectorAll('[data-use-indicator]').forEach(b=>b.onclick=()=>{const [id,idx]=b.dataset.useIndicator.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;const g=indicatorHelp(x),v=(g.suggestions||[])[Number(idx)];if(v){x.indicator=v;x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE';x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';x.showHelp=false;write('S12',s);renderS12()}});
- document.querySelectorAll('[data-ind-field]').forEach(el=>el.oninput=()=>{const [id,k]=el.dataset.indField.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;x[k]=el.value.trim()||'[POR VERIFICAR]';if(k==='indicator'){x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE'}x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus=x.technicalStatus==='COMPLETA'&&x.confirmed?'VERIFICADO':'POR_VERIFICAR';write('S12',s);renderS12()});
+ document.querySelectorAll('[data-use-indicator]').forEach(b=>b.onclick=()=>{const [id,idx]=b.dataset.useIndicator.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;const g=indicatorHelp(x),v=(g.suggestions||[])[Number(idx)];if(v){reviseIndicatorDefinition(x,v);x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE';x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';x.showHelp=false;write('S12',s);renderS12()}});
+ document.querySelectorAll('[data-ind-field]').forEach(el=>{
+  el.oninput=()=>{
+   const [id,k]=el.dataset.indField.split(':'),x=s.items.find(i=>i.id===id);
+   if(!x)return;
+   if(k==='indicator')reviseIndicatorDefinition(x,el.value.trim()||'[POR VERIFICAR]');else x[k]=el.value.trim()||'[POR VERIFICAR]';
+   if(k==='indicator'){x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE'}
+   const quality=indicatorQuality(x);
+   x.technicalStatus=quality.ok?'COMPLETA':'PENDIENTE';
+   x.verificationStatus=x.technicalStatus==='COMPLETA'&&x.confirmed?'VERIFICADO':'POR_VERIFICAR';
+   write('S12',s);
+   // Refresh the status after editing without replacing the active textarea.
+   const status=$('#completionS12 .indicator-technical-status');
+   status.classList.toggle('ok',quality.ok);
+   status.classList.toggle('pending',!quality.ok);
+   status.textContent=quality.ok?'Ficha técnica completa ✓':'Ficha técnica: '+quality.issues.length+' dato(s) pendiente(s)';
+   if(k==='indicator'){
+    const definition=$('#completionS12 .indicator-definition-status');
+    definition.classList.replace('ok','pending');
+    definition.textContent='Indicador pendiente de aprobación';
+    $('#completionS12 .indicator-approved-action').hidden=true;
+    $('#completionS12 [data-ind-reopen]').hidden=true;
+    $('#completionS12 [data-ind-confirm]').hidden=false;
+   }
+   document.querySelectorAll('[data-ind-field]').forEach(other=>{
+    if(other!==el&&other.dataset.indField===el.dataset.indField)other.value=el.value;
+   });
+  };
+ });
  document.querySelectorAll('[data-ind-jump]').forEach(b=>b.onclick=()=>{const idx=s.items.findIndex(i=>i.id===b.dataset.indJump);if(idx>=0){cursors.S12=idx;renderS12()}});
  document.querySelectorAll('[data-use-verification]').forEach(b=>b.onclick=()=>{const [id,idx]=b.dataset.useVerification.split(':');const x=s.items.find(i=>i.id===id),v=(x.verificationSuggestions||[])[Number(idx)];if(v){x.medioVerificacion=v;x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus=x.technicalStatus==='COMPLETA'&&x.confirmed?'VERIFICADO':'POR_VERIFICAR';write('S12',s);renderS12()}});
- document.querySelectorAll('[data-ind-confirm]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indConfirm);if(!x)return;document.querySelectorAll('[data-ind-field^="'+x.id+':"]').forEach(el=>{const [,k]=el.dataset.indField.split(':');x[k]=el.value.trim()||'[POR VERIFICAR]'});const invalid=!x.indicator?.trim()||window.fcWriting?.isPlaceholder?.(x.indicator);if(invalid){alert('Antes de aprobar, el indicador necesita una redacción suficientemente precisa. Usa “Ayúdame a formularlo” o edítalo.');return}const q=indicatorQuality(x);x.selected=true;x.dismissed=false;x.confirmed=true;x.definitionStatus='DEFINIDO';x.technicalStatus=q.ok?'COMPLETA':'PENDIENTE';x.verificationStatus=q.ok?'VERIFICADO':'POR_VERIFICAR';write('S12',s);sync('S12');window.fcRenderJourney?.();renderS12()});
+ document.querySelectorAll('[data-ind-confirm]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indConfirm);if(!x)return;const invalid=!x.indicator?.trim()||window.fcWriting?.isPlaceholder?.(x.indicator);if(invalid){alert('Antes de aprobar, el indicador necesita una redacción suficientemente precisa. Usa “Ayúdame a formularlo” o edítalo.');return}const q=indicatorQuality(x);x.selected=true;x.dismissed=false;x.confirmed=true;x.definitionStatus='DEFINIDO';x.technicalStatus=q.ok?'COMPLETA':'PENDIENTE';x.verificationStatus=q.ok?'VERIFICADO':'POR_VERIFICAR';write('S12',s);sync('S12');window.fcRenderJourney?.();renderS12()});
  document.querySelectorAll('[data-ind-reopen]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indReopen);if(!x)return;x.confirmed=false;x.definitionStatus='PENDIENTE';x.verificationStatus='POR_VERIFICAR';write('S12',s);sync('S12');window.fcRenderJourney?.();renderS12()});
  document.querySelectorAll('[data-ind-skip]').forEach(b=>b.onclick=async()=>{const x=s.items.find(i=>i.id===b.dataset.indSkip);if(!x)return;x.selected=false;x.dismissed=true;x.confirmed=false;x.definitionStatus='NO_SELECCIONADO';x.verificationStatus='NO_APLICA';write('S12',s);sync('S12');if(cursors.S12<s.items.length-1){cursors.S12+=1;renderS12();return}window.fcRenderJourney?.();if(typeof window.fcNavigate==='function')await window.fcNavigate('S13')});
  $('#indPrev')&&($('#indPrev').onclick=()=>{cursors.S12=Math.max(0,cursors.S12-1);renderS12()}); $('#indNext')&&($('#indNext').onclick=async()=>{const current=s.items[cursors.S12];if(current?.selected!==false&&!current?.confirmed){continueView('[data-ind-confirm="'+current.id+'"]','#completionS12 .didactic-card');alert('Aprueba este indicador o marca “No usar esta propuesta” antes de continuar. Los datos técnicos que aún falten pueden quedar como [POR VERIFICAR].');return}if(cursors.S12<s.items.length-1){cursors.S12+=1;const next=s.items[cursors.S12];renderS12();const id=next?.id,q=next?indicatorQuality(next):null;const target=next?.selected!==false&&!next?.confirmed?'[data-ind-field="'+id+':indicator"]':q&&!q.ok?'[data-open-indicator-completion="'+id+'"]':'.indicator-card';continueView(target,'#completionS12 .didactic-card');return}window.fcRenderJourney?.();if(typeof window.fcNavigate==='function')await window.fcNavigate('S13');continueView('#fields .plan-card','#fields .plan-wrap')});

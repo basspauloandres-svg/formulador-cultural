@@ -94,3 +94,18 @@
 .indicator-decision-question{border-left:4px solid #2d8a61;padding:8px 10px;background:#f5fbf7;border-radius:6px}
 .indicator-no-proposal{border:1px dashed #cfb34d;background:#fff9e8;border-radius:8px;padding:9px 10px;color:#5c532d}
 .indicator-approved-action{display:inline-flex;align-items:center;border:1px solid #2d8a61;background:#eef9f1;color:#176b49;border-radius:9px;padding:10px 12px;font-weight:800}
+
+.indicator-approved-action[hidden]{display:none}
+
+/* Dark workspace: preserve readability of guidance and decision questions. */
+body.workspace-preview #completionS12 .indicator-field-guide,
+body.workspace-preview #completionS12 .indicator-decision-question{background:#102b36!important;border-color:#4b747c!important;color:#e4f2f3!important}
+body.workspace-preview #completionS12 .indicator-field-guide p,
+body.workspace-preview #completionS12 .indicator-assist-card small,
+body.workspace-preview #completionS12 .indicator-assist-options>small{color:#c3dce0!important}
+body.workspace-preview #completionS12 .indicator-field-guide strong,
+body.workspace-preview #completionS12 .indicator-decision-question strong{color:#72e1cc!important}
+body.workspace-preview #completionS12 .indicator-decision-question{border-left:4px solid #50cfb7!important}
+body.workspace-preview #completionS12 .didactic-card small,
+body.workspace-preview #completionS10 .didactic-card small,
+body.workspace-preview #completionS10 .didactic-card summary{color:#c3dce0!important}

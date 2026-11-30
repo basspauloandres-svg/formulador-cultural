@@ -72,16 +72,39 @@ function listHtml(){
  </div>`
 }
 function diagramHtml(){const order=['indirect_effect','direct_effect','central','direct_cause','indirect_cause'];return `<div class="objective-diagram">${order.map((z,i)=>{const xs=state.items.filter(x=>x.zone===z);return `<section class="objective-level"><h4>${esc(MAP[z])}</h4><div class="objective-level-grid">${xs.length?xs.map(x=>`<div class="objective-node ${z==='central'?'central':''}"><strong>${esc(x.text)}</strong><div class="objective-source">${x.confirmed?'Confirmado':'[POR REVISAR]'}</div></div>`).join(''):'<div class="objective-source">Sin elementos</div>'}</div></section>${i<order.length-1?'<div class="objective-arrow">↑</div>':''}`}).join('')}</div>`}
+let batchBusy=false,batchMessage='';
+async function generateBatch(){
+ if(batchBusy||!transitionStatus().ok)return;
+ const pending=state.items.filter(x=>!x.confirmed);
+ if(!pending.length)return;
+ const sig=signature(),snapshot=JSON.stringify(state.items),project=window.fcLocalProjectId?.();
+ batchBusy=true;batchMessage='Generando propuestas pendientes…';render();
+ try{
+  const {data}=await sb.auth.getSession();
+  if(!data?.session?.access_token)throw Error('Inicia sesión para generar el árbol con IA.');
+  const response=await fetch('/assistant/s09/objectives',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({nodes:sourceNodes(),pending:pending.map(x=>x.id),context:String(draft?.S01?.nombre_del_proyecto||'').slice(0,1000)})});
+  const result=await response.json();
+  if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'No se pudo generar la propuesta.');
+  if(signature()!==sig||JSON.stringify(state.items)!==snapshot||window.fcLocalProjectId?.()!==project||active!=='S09')throw Error('Cambió el proyecto o el árbol. Se conservaron tus avances.');
+  const proposed=new Map(result.items.map(x=>[x.id,x.text]));
+  if(proposed.size!==pending.length||pending.some(x=>!proposed.has(x.id)||!writingReviewFor({...x,text:proposed.get(x.id)}).ok))throw Error('La respuesta requiere revisión. Se conservaron tus avances.');
+  state.items=state.items.map(x=>x.confirmed?x:{...x,text:proposed.get(x.id),confirmed:false,proposalOrigin:'MODEL_PROPOSAL_UNVERIFIED'});
+  save();cursor=Math.max(0,state.items.findIndex(x=>!x.confirmed));batchMessage='Propuestas generadas. Revisa y confirma cada formulación.';
+ }catch(e){batchMessage=e.message||'No se pudo generar la propuesta. Conserva tus avances.'}
+ finally{batchBusy=false;if(active==='S09')render()}
+}
 function render(){
  const host=$('#objectivesBody');if(!host)return;const c=counts(),gate=transitionStatus();
  host.innerHTML=`${!gate.ok?`<div class="objectives-warning objective-transition-warning"><strong>Antes de continuar, revisa la conexión con el árbol de problemas.</strong>${gate.issues.map(i=>`<p>• ${esc(i.message)}</p>`).join('')}<div class="objective-transition-actions"><button type="button" id="goReviewS07">Revisar S07 · árbol de problemas</button>${gate.sourceChanged?'<button type="button" id="refreshObjectives">Actualizar S09 desde S07</button>':''}</div></div>`:''}
  <div class="objective-guidance-head"><div><strong>Vamos uno por uno</strong><p>${c.pending?c.pending+' elemento(s) todavía requieren tu revisión.':'Todas las formulaciones fueron revisadas.'}</p></div><details><summary>Ver regla metodológica</summary><p>Problema central → objetivo general. Causa directa → objetivo específico. Causa indirecta → medio. Efecto → fin esperado.</p></details></div>
+ <div class="objective-actions">${window.FC_LOCAL_PROJECTS?`<button type="button" id="generateObjectivesBatch" class="primary" ${!gate.ok||!c.pending||batchBusy?'disabled':''}>Generar árbol de objetivos completo</button><p role="status">${esc(batchMessage)}</p>`:``}</div>
  <div id="objectivesContent">${listHtml()}</div>
  <div class="objectives-secondary"><button type="button" id="showObjectiveDiagram">Ver árbol de objetivos</button><button type="button" id="saveObjectives">Guardar S09</button><button type="button" id="exportObjectivesWorkbook">Exportar respaldo técnico</button></div>`;
  $('#goReviewS07')?.addEventListener('click',()=>window.fcNavigate?.('S07')); $('#refreshObjectives')?.addEventListener('click',()=>{if(confirm('Se reconstruirán las propuestas desde S07. Las formulaciones confirmadas solo se conservarán cuando el texto fuente no haya cambiado. ¿Continuar?')){refreshFromTree(true);cursor=0;render()}});
  $('#showObjectiveDiagram')?.addEventListener('click',()=>{const content=$('#objectivesContent');if(!content)return;content.innerHTML=diagramHtml();const back=document.createElement('button');back.type='button';back.id='backObjectiveGuide';back.textContent='← Volver a la revisión';back.className='objective-back';content.prepend(back);back.onclick=()=>render()});
  $('#saveObjectives')?.addEventListener('click',async()=>{save();if(typeof session!=='undefined'&&session&&typeof syncSection==='function'){try{await syncSection('S09');if(typeof setStatus==='function')setStatus('S09 guardada y sincronizada en la nube.',true)}catch(e){if(typeof setStatus==='function')setStatus(`S09 guardada localmente. Error de sincronización: ${e.message||'desconocido'}`)}}else if(typeof setStatus==='function')setStatus('S09 guardada localmente. Inicia sesión para sincronizar.')});
  $('#exportObjectivesWorkbook')?.addEventListener('click',async()=>{const btn=$('#exportObjectivesWorkbook'),old=btn.textContent;btn.disabled=true;btn.textContent='Generando…';try{save();if(typeof window.fcExportCompleteWorkbook!=='function')throw new Error('El módulo de exportación no está disponible.');await window.fcExportCompleteWorkbook()}catch(e){console.error(e);alert(`No fue posible generar el archivo: ${e.message||'error desconocido'}`)}finally{btn.disabled=false;btn.textContent=old}});
+ $('#generateObjectivesBatch')?.addEventListener('click',generateBatch);
  bindItems()
 }
 function bindItems(){

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from assistant_pilot import verified_user
 
 CATALOG_URL = "https://api.us.socrata.com/api/catalog/v1"
+TAVILY_URL = "https://api.tavily.com/search"
 BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 WIKIPEDIA_URL = "https://es.wikipedia.org/w/api.php"
 ALLOWED_FIELDS = {"territorio_o_lugar_de_intervencion", "caracteristicas_culturales",
@@ -45,12 +46,22 @@ class ResearchRequest(BaseModel):
     text: str = Field(min_length=10, max_length=1800)
     context: str = Field(default="", max_length=200)
     include_web: bool = True
+    public_topic: str = Field(default="", max_length=90)
+
+
+def public_topic_words(value: str) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(re.findall(r"\b[a-z]{3,}\b", normalize_metadata_text(value))))
 
 
 def search_terms(request: ResearchRequest) -> str:
     # Datos mínimos: municipio, no el texto completo del proyecto.
     location = re.sub(r"[^\w\sáéíóúñÁÉÍÓÚÑ-]", " ", request.context).strip()
     location = " ".join(location.split()[:5])
+    if request.public_topic:
+        topic = " ".join(request.public_topic.split())
+        if not re.fullmatch(r"[A-Za-záéíóúüñÁÉÍÓÚÜÑ0-9 ,()/-]+", topic) or not public_topic_words(topic):
+            raise HTTPException(422, "Escribe solo palabras clave públicas del tema de búsqueda.")
+        return (location or "Colombia") + " " + topic
     if not location:
         raise HTTPException(422, "Registra primero el municipio en S01 para buscar fuentes territoriales.")
     topic = {
@@ -84,7 +95,7 @@ def municipality_from_context(context: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", normalized))
 
 
-def filter_relevant(items: list[dict], field: str, context: str = "") -> tuple[list[dict], int]:
+def filter_relevant(items: list[dict], field: str, context: str = "", public_topic: str = "") -> tuple[list[dict], int]:
     """Filtro conservador de municipio + tema en metadatos.
 
     Una coincidencia temática sola nunca acredita pertinencia territorial.
@@ -92,11 +103,13 @@ def filter_relevant(items: list[dict], field: str, context: str = "") -> tuple[l
     la lista; es un falso negativo aceptable antes que simular evidencia local.
     """
     terms = CULTURAL_TERMS if field == "caracteristicas_culturales" else OTHER_TERMS[field]
+    keywords = set(public_topic_words(public_topic)) - {"del", "las", "los", "para", "con", "por", "una", "sobre"}
     municipality = municipality_from_context(context)
     selected = []
     for item in items:
         value = normalize_metadata_text(f"{item.get('title', '')} {item.get('summary', '')}")
-        topic_found = any(term in value for term in terms)
+        topic_found = (bool(keywords.intersection(public_topic_words(value))) if public_topic
+                       else any(term in value for term in terms))
         if not topic_found:
             continue
         if municipality:
@@ -170,13 +183,37 @@ def normalize_brave(data: dict) -> list[dict]:
     return results
 
 
-async def research(req: ResearchRequest, authorization: str) -> dict:
+def normalize_tavily(data: dict) -> list[dict]:
+    results = []
+    for index, item in enumerate(data.get("results", [])[:5]):
+        if not isinstance(item, dict):
+            continue
+        url = str(item.get("url") or "")
+        if not url.startswith("https://"):
+            continue
+        from urllib.parse import urlsplit
+        results.append({
+            "id": f"tavily-{index+1}",
+            "title": str(item.get("title") or "Resultado web")[:180],
+            "url": url,
+            "publisher": (urlsplit(url).hostname or "Sitio web")[:100],
+            "type": "web_descubrimiento",
+            "evidence_status": "INSUFFICIENT_EVIDENCE",
+            "locator": "Resultado de búsqueda; comprobar documento primario y pasaje antes de citar",
+            "summary": str(item.get("content") or "")[:250],
+        })
+    return results
+
+
+async def research(req: ResearchRequest, authorization: str, *, allow_metered: bool = True) -> dict:
     if req.section != "S02" or req.field not in ALLOWED_FIELDS:
         raise HTTPException(422, "La investigación documental se encuentra limitada a S02.")
     query = search_terms(req)
     user_id = await verified_user(authorization)
     if not reserve_research(user_id):
         raise HTTPException(429, "Límite de búsquedas documentales alcanzado. Intenta más tarde. La cuota de IA es independiente.")
+    tavily_key = os.environ.get("TAVILY_API_KEY", "").strip() if allow_metered else ""
+    brave_key = os.environ.get("BRAVE_SEARCH_API_KEY", "").strip() if allow_metered else ""
     findings, errors = [], []
     async with httpx.AsyncClient(timeout=12, follow_redirects=False) as client:
         try:
@@ -198,29 +235,41 @@ async def research(req: ResearchRequest, authorization: str) -> dict:
             try:
                 response = await client.get(WIKIPEDIA_URL, params={
                     "action": "query", "list": "search", "format": "json",
-                    "srsearch": " ".join(query.split()[:2]), "srlimit": 4,
+                    "srsearch": query if req.public_topic else " ".join(query.split()[:2]), "srlimit": 4,
                 }, headers={"User-Agent": "VerticeAcademicResearch/0.1 (public research pilot)"})
                 response.raise_for_status()
                 findings += normalize_wikipedia(response.json())
             except (httpx.HTTPError, ValueError, TypeError, KeyError):
                 errors.append("La consulta enciclopédica pública no respondió.")
-        key = os.environ.get("BRAVE_SEARCH_API_KEY", "").strip()
-        if req.include_web and key:
+        tavily_ok = False
+        if req.include_web and tavily_key:
+            try:
+                response = await client.post(TAVILY_URL, json={
+                    "query": query, "search_depth": "basic", "max_results": 5,
+                    "include_answer": False, "include_raw_content": False,
+                    "include_images": False, "auto_parameters": False,
+                }, headers={"Authorization": "Bearer " + tavily_key, "Accept": "application/json"})
+                response.raise_for_status()
+                findings += normalize_tavily(response.json())
+                tavily_ok = True
+            except (httpx.HTTPError, ValueError, TypeError, KeyError):
+                errors.append("La búsqueda Tavily no respondió.")
+        if req.include_web and brave_key and not tavily_ok:
             try:
                 response = await client.get(BRAVE_URL, params={"q": query, "count": 5, "country": "co", "search_lang": "es"},
-                                            headers={"X-Subscription-Token": key, "Accept": "application/json"})
+                                            headers={"X-Subscription-Token": brave_key, "Accept": "application/json"})
                 response.raise_for_status()
                 findings += normalize_brave(response.json())
             except (httpx.HTTPError, ValueError, TypeError, KeyError):
                 errors.append("La búsqueda web ampliada no respondió.")
-    findings, excluded = filter_relevant(findings, req.field, req.context)
+    findings, excluded = filter_relevant(findings, req.field, req.context, req.public_topic)
     # No se envía el texto del proyecto a motores de búsqueda y nunca se genera una cita falsa.
     return {
         "section": "S02", "query": query,
         "sources": findings, "excluded_for_low_relevance": excluded, "verified_claims": [],
         "evidence_status": "INSUFFICIENT_EVIDENCE",
         "web_enabled": req.include_web,
-        "web_extended_enabled": bool(os.environ.get("BRAVE_SEARCH_API_KEY", "").strip()),
+        "web_extended_enabled": bool(tavily_key or brave_key),
         "web_requested": req.include_web, "errors": errors,
         "note": ("Candidatos cuya descripción menciona el municipio y el tema; "
                  "sin lectura, el documento no demuestra ningún hecho. "

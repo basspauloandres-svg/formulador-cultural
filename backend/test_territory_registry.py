@@ -102,3 +102,10 @@ def test_explicit_conflicts_preserve_homonyms_and_numbers():
     assert registry.explicit_conflicts("En Granada, Meta", "05010", records)[0]["divipola"]=="50313"
     assert registry.explicit_conflicts("Código DANE 50313", "05010", records)[0]["divipola"]=="50313"
     assert registry.explicit_conflicts("En Granada, Antioquia", "05010", records)==[]
+
+
+def test_tumaco_short_name_resolves_to_official_divipola_without_accepting_wrong_department():
+    record = registry.parse_row(row("52835", "SAN ANDRÉS DE TUMACO", "NARIÑO", "52"))
+    for name in ("Tumaco", "Tumaco, Nariño", "San Andrés de Tumaco, Nariño", "52835"):
+        assert registry.resolve_from_records(name, [record])["identity"] == record
+    assert registry.resolve_from_records("Tumaco, Caldas", [record])["status"] == "NOT_FOUND"

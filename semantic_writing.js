@@ -8,7 +8,27 @@ const low=s=>s?s.charAt(0).toLowerCase()+s.slice(1):s;
 const finish=s=>s&&/[.!?]$/.test(s)?s:s+'.';
 function uniq(xs){return [...new Set(xs.filter(Boolean).map(finish))].slice(0,3)}
 function objectiveProposals(text,zone){
- const t=clean(text);if(!t)return ['[POR REVISAR]'];const out=[];
+ const t=clean(text).replace(/^(?:se observa|se identifica|se evidencia|se registra|se presenta)\s+(?:un|una)\s+/i,'');if(!t)return ['[POR REVISAR]'];const out=[];
+ const isEffect=zone==='direct_effect'||zone==='indirect_effect';
+ if(/^acceso (?:limitado|restringido|insuficiente|reducido) a\s+/i.test(t)){
+  const rest=t.replace(/^acceso (?:limitado|restringido|insuficiente|reducido) a\s+/i,'');
+  return uniq(isEffect?['Mayor acceso a '+rest,'Mejores condiciones de acceso a '+rest]:['Ampliar el acceso a '+rest,'Mejorar las condiciones de acceso a '+rest]);
+ }
+ const scarcity=t.match(/^(?:escasez|falta|carencia|insuficiencia|ausencia) de\s+(.+)$/i);
+ if(scarcity){
+  const rest=scarcity[1];
+  return uniq(isEffect?['Mayor disponibilidad de '+rest]:['Ampliar la disponibilidad de '+rest]);
+ }
+ const restricted=t.match(/^(oferta|disponibilidad|cobertura|participación|acceso)\s+(?:escas[oa]|limitad[oa]|insuficiente|reducid[oa]|restringid[oa]|baj[oa])\s+((?:de|a|en|para)\s+.+)$/i);
+ if(restricted){
+  const noun=low(restricted[1]),rest=restricted[2],article=noun==='acceso'?'el ':'la ';
+  return uniq(isEffect?['Mayor '+noun+' '+rest]:[(noun==='participación'?'Incrementar ':'Ampliar ')+article+noun+' '+rest]);
+ }
+ const limited=t.match(/^(?:escas[oa]s?|limitad[oa]s?|insuficientes?|reducid[oa]s?)\s+(.+)$/i);
+ if(limited&&/^(?:oferta|disponibilidad|cobertura|participación|acceso)\b/i.test(limited[1])){
+  const rest=limited[1];
+  return uniq(isEffect?['Mayor '+low(rest)]:['Incrementar '+(/^(?:acceso)\b/i.test(rest)?'el ':'la ')+low(rest)]);
+ }
  if(/^diferencias? en\b/i.test(t)){const rest=t.replace(/^diferencias? en\s*/i,'');out.push('Reducir las diferencias en '+rest);out.push('Disminuir las brechas observadas en '+rest)}
  else if(/^frecuencia desigual de\b/i.test(t)){const rest=t.replace(/^frecuencia desigual de\s*/i,'');out.push('Equilibrar la frecuencia de '+rest);out.push('Regularizar la frecuencia de '+rest)}
  else if(/^baja participación (?:de|en)\b/i.test(t)){out.push(t.replace(/^baja participación/i,'Incrementar la participación'))}
@@ -339,13 +359,13 @@ function indicatorFieldAssist(source,type,family,context={},current={}){
 
 function indicatorGuidance(source,type,family,context={}){
  const t=clean(source),battery=indicatorBattery(t,type,context),candidate=battery.find(x=>x.indicatorFamily===family)||battery[0],objective=clean(context.objectiveText),result=clean(context.resultText),population=clean(context.population),territory=clean(context.territory);
- if(type==='Objetivo')return {level:'Indicador de cambio',purpose:'Debe comprobar el avance del objetivo real “'+t+'”. Evita sustituirlo por el conteo de actividades.',question:'¿Qué cambio observable demostraría que “'+t+'” está avanzando?',formulaHint:'Compara el cambio de “'+t+'” frente a su línea base o criterio inicial.',unitHint:'Usa una unidad directamente relacionada con el cambio del objetivo.',suggestions:battery.map(x=>x.indicator),formulaExamples:battery.map(x=>x.formula).filter(x=>!/^\[POR/.test(x)),context:{objectiveText:t,population,territory}};
- if(type==='Resultado')return {level:'Indicador de resultado',purpose:'Debe comprobar el resultado real “'+t+'”. Contar las actividades que lo producen no es suficiente.',question:'¿Qué dato demostraría que “'+t+'” fue alcanzado?',formulaHint:'Define cómo compararás “'+t+'” con la línea base o con un criterio verificable.',unitHint:'Usa una unidad propia del resultado, sin inventar una cifra.',suggestions:battery.map(x=>x.indicator),formulaExamples:battery.map(x=>x.formula).filter(x=>!/^\[POR/.test(x)),context:{objectiveText:objective,resultText:t,population,territory}};
+ if(type==='Objetivo')return {level:'Indicador de cambio',purpose:'Debe comprobar el avance del objetivo real “'+t+'”. Evita sustituirlo por el conteo de actividades.',question:'¿Qué cambio observable demostraría que “'+t+'” está avanzando?',formulaHint:'Compara el cambio de “'+t+'” frente a su línea base o criterio inicial.',unitHint:'Usa una unidad directamente relacionada con el cambio del objetivo.',suggestions:candidate?[candidate.indicator]:[],formulaExamples:(candidate?[candidate.formula]:[]).filter(x=>!/^\[POR/.test(x)),context:{objectiveText:t,population,territory}};
+ if(type==='Resultado')return {level:'Indicador de resultado',purpose:'Debe comprobar el resultado real “'+t+'”. Contar las actividades que lo producen no es suficiente.',question:'¿Qué dato demostraría que “'+t+'” fue alcanzado?',formulaHint:'Define cómo compararás “'+t+'” con la línea base o con un criterio verificable.',unitHint:'Usa una unidad propia del resultado, sin inventar una cifra.',suggestions:candidate?[candidate.indicator]:[],formulaExamples:(candidate?[candidate.formula]:[]).filter(x=>!/^\[POR/.test(x)),context:{objectiveText:objective,resultText:t,population,territory}};
  const labels={cumplimiento:'Cumplimiento',participacion:'Participación',calidad:'Calidad',producto:'Producto',oportunidad:'Oportunidad',eficiencia:'Eficiencia'};
- return {level:labels[candidate?.indicatorFamily]||'Indicador de ejecución',purpose:'Mide una dimensión concreta de la actividad real “'+t+'”. Este dato no demuestra por sí solo el cambio del proyecto.',question:'¿Cómo comprobaremos que “'+t+'” ocurrió como estaba previsto?',formulaHint:'El sistema propone una fórmula solo cuando puede derivarla de los datos ya registrados.',unitHint:'Usa una unidad pertinente a esta actividad.',suggestions:battery.map(x=>x.indicator),formulaExamples:battery.map(x=>x.formula).filter(x=>!/^\[POR/.test(x)),context:{activityText:t,resultText:result,objectiveText:objective,population,territory}}
+ return {level:labels[candidate?.indicatorFamily]||'Indicador de ejecución',purpose:'Mide una dimensión concreta de la actividad real “'+t+'”. Este dato no demuestra por sí solo el cambio del proyecto.',question:'¿Cómo comprobaremos que “'+t+'” ocurrió como estaba previsto?',formulaHint:'El sistema propone una fórmula solo cuando puede derivarla de los datos ya registrados.',unitHint:'Usa una unidad pertinente a esta actividad.',suggestions:candidate?[candidate.indicator]:[],formulaExamples:(candidate?[candidate.formula]:[]).filter(x=>!/^\[POR/.test(x)),context:{activityText:t,resultText:result,objectiveText:objective,population,territory}}
 }
 function indicatorQuality(x){
- const missing=v=>!String(v||'').trim()||/^\s*\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b/i.test(String(v||''));
+ const missing=v=>!String(v??'').trim()||/^\s*\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b/i.test(String(v??''));
  const issues=[];
  if(missing(x.indicator))issues.push('Falta definir qué se medirá.');
  if(missing(x.formula))issues.push('Falta explicar cómo se calculará o evaluará.');
