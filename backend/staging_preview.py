@@ -179,6 +179,56 @@ async def staging_objectives(req: ObjectiveBatch, authorization: str=Header(defa
         raise HTTPException(502,"No se obtuvo una propuesta utilizable. Conserva tus avances.") from None
 
 
+
+class ActivityContextRequest(BaseModel):
+    objective: str = Field(min_length=1,max_length=600)
+    result: str = Field(min_length=1,max_length=600)
+    idea: str = Field(default="",max_length=800)
+    existing: list[str] = Field(default_factory=list,max_length=12)
+
+@app.post("/assistant/s11/activity")
+async def staging_activity(req: ActivityContextRequest, authorization: str=Header(default="")):
+    user_id=await verified_user(authorization)
+    inputs=[req.objective,req.result,req.idea,*req.existing]
+    if any(len(v)>800 or contains_directive(v) for v in inputs):
+        raise HTTPException(422,"Revisa los datos de la actividad.")
+    if not configured() or not reserve(user_id):
+        raise HTTPException(429,"Asistencia generativa no disponible temporalmente. Usa la orientación local.")
+    model=os.getenv("GROQ_MODEL","openai/gpt-oss-120b")
+    system=("Eres un asistente pedagógico de formulación cultural. Propón UNA acción concreta en infinitivo que contribuya al resultado y objetivo registrados. "
+            "Si existe una idea del participante, conserva su intención. Evita duplicar actividades existentes. "
+            "No inventes cantidades, instituciones, poblaciones, fechas, recursos ni compromisos. "
+            "Explica en lenguaje cotidiano por qué podría contribuir al resultado; es una propuesta, no evidencia ni causalidad demostrada. "
+            "Incluye una pregunta breve sobre una decisión pendiente, o una cadena vacía si ninguna es necesaria. "
+            'Devuelve exclusivamente JSON con las claves activity, explanation y question, todas cadenas.'+BOUNDARY)
+    payload={"model":model,"temperature":0.1,"max_completion_tokens":1000,
+             "messages":[{"role":"system","content":system},{"role":"user","content":data_message(**req.model_dump())}]}
+    if model.startswith("openai/gpt-oss-"):
+        payload.update(reasoning_effort="low",include_reasoning=False)
+    if not MODEL_BUDGET.reserve("section_draft",payload):
+        raise HTTPException(429,"Capacidad temporal agotada.")
+    try:
+        async with httpx.AsyncClient(timeout=25,follow_redirects=False) as client:
+            response=await client.post(GROQ_ENDPOINT,headers={"Authorization":"Bearer "+groq_key()},json=payload)
+        if response.status_code==429:
+            raise HTTPException(429,"Cuota del modelo agotada.")
+        response.raise_for_status()
+        data=response.json()
+        MODEL_BUDGET.observe("section_draft",data)
+        raw=safe_model_content(data["choices"][0]["message"],credential=groq_key())
+        obj=json.loads(raw)
+        values={k:obj[k].strip() for k in ("activity","explanation","question") if isinstance(obj[k],str)}
+        if len(values)!=3 or not values["activity"] or not values["explanation"] or any(len(v)>450 or contains_directive(v) or re.search(r"https?://|[\r\n]",v,re.I) for v in values.values()):
+            raise ValueError("Invalid activity")
+        if not re.match(r"^[A-Za-zÁÉÍÓÚÑáéíóúñ]+(?:ar|er|ir)\b",values["activity"],re.I):
+            raise ValueError("Expected infinitive")
+        if not set(re.findall(r"\d+"," ".join(values.values())))<=set(re.findall(r"\d+"," ".join(inputs))):
+            raise ValueError("New numeric claim")
+        return {**values,"requires_approval":True,"origin":"MODEL_PROPOSAL_UNVERIFIED"}
+    except (httpx.HTTPError,ValueError,KeyError,IndexError,TypeError):
+        raise HTTPException(502,"No se obtuvo una propuesta utilizable. Conserva tu actividad.") from None
+
+
 @app.get("/{asset}")
 def asset(asset: str):
     if asset not in ASSETS and asset != "h01-projects.js":
