@@ -62,6 +62,16 @@ def reserve(user_id: str, now: float | None = None) -> bool:
         return True
 
 
+STAGING_SUPABASE_URL = "https://asdotggtlanjwyxgkdoo.supabase.co"
+
+
+def isolated_auth_url():
+    if os.getenv("VERTICE_AUTH_MODE") != "isolated":
+        return None
+    url = os.getenv("VERTICE_TEST_SUPABASE_URL", "")
+    return url if url in {"http://127.0.0.1:54321", STAGING_SUPABASE_URL} else None
+
+
 async def verified_user(bearer: str) -> str:
     if not bearer.startswith("Bearer ") or len(bearer) > 4096:
         raise HTTPException(401, "Inicia sesión para solicitar ayuda generativa.")
@@ -71,10 +81,10 @@ async def verified_user(bearer: str) -> str:
     auth_url = SUPABASE_URL
     auth_key = SUPABASE_PUBLIC_KEY
     if os.getenv("VERTICE_AUTH_MODE") == "isolated":
-        auth_url = os.getenv("VERTICE_TEST_SUPABASE_URL", "").rstrip("/")
+        auth_url = isolated_auth_url()
         auth_key = os.getenv("VERTICE_TEST_SUPABASE_PUBLIC_KEY", "")
         # The isolated runner must never fall back to hosted production auth.
-        if auth_url not in {"http://127.0.0.1:54321", "http://localhost:54321"} or not auth_key:
+        if not auth_url or not auth_key or (auth_url == STAGING_SUPABASE_URL and not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", auth_key)):
             raise HTTPException(503, "Autenticación aislada no configurada.")
     try:
         async with httpx.AsyncClient(timeout=8) as client:

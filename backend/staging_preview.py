@@ -5,6 +5,9 @@ public/deterministic endpoints and authenticated assistant routes. Browser draft
 remain local; the existing account is used only for identity verification.
 This entrypoint is for staging only; main:app remains untouched.
 """
+from base64 import urlsafe_b64decode
+from binascii import Error as Base64Error
+from json import dumps, loads
 from pathlib import Path
 import os
 import re
@@ -16,7 +19,7 @@ from main import (
     assistant_status, assistant_knowledge, assistant_s02,
     assistant_s02_verify_excerpt,
 )
-from assistant_pilot import configured, SUPABASE_URL
+from assistant_pilot import configured, isolated_auth_url, STAGING_SUPABASE_URL, SUPABASE_URL
 from automatic_assistant import GuidedRequest, guide
 from source_research import ResearchRequest, research
 from section_review import SectionReviewRequest, review_section
@@ -34,6 +37,25 @@ POLICY = (
     f"connect-src 'self' {SUPABASE_URL}/auth/v1/; font-src 'self' data:; object-src 'none'; "
     "base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
 )
+def isolated_project_cloud():
+    url = isolated_auth_url()
+    if not url:
+        return False
+    key = os.getenv("VERTICE_TEST_SUPABASE_PUBLIC_KEY", "")
+    if re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", key):
+        return True
+    if url == STAGING_SUPABASE_URL:
+        return False
+    parts = key.split(".")
+    if len(parts) != 3:
+        return False
+    try:
+        claims = loads(urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+        return isinstance(claims, dict) and claims.get("role") == "anon"
+    except (ValueError, Base64Error):
+        return False
+
+
 HEADERS = {
     "Content-Security-Policy": POLICY,
     "Cache-Control": "no-store",
@@ -49,7 +71,7 @@ def health():
     return {
         "status": "ok", "mode": "editorial-review-local",
         "candidate": os.getenv("RENDER_GIT_COMMIT") or None,
-        "cloud": False, "generative_ai": configured(), "auth": "existing-account-only",
+        "cloud": isolated_project_cloud(), "generative_ai": configured(), "auth": "existing-account-only",
         "metered_document_search": False,
     }
 
@@ -64,7 +86,16 @@ def index():
 <script>window.FC_DOCUMENT_API_URL=location.origin;window.FC_LOCAL_PROJECTS=true;</script><script src="h01-projects.js"></script></head>""", 1)
     html = html.replace('<body class="guided-mode workspace-preview">',
         '<body class="guided-mode workspace-preview"><div role="status" style="padding:12px 16px;background:#183d35;color:white;text-align:center;font:600 15px system-ui">VÉRTICE · Entorno de prueba · Datos de ejemplo · Guardado local independiente · Acceso a IA con cuenta existente</div>', 1)
-    return HTMLResponse(html, headers=HEADERS)
+    headers = HEADERS
+    if isolated_project_cloud():
+        html = html.replace("</head>", '<script>window.FC_ISOLATED_PROJECT_CLOUD=true;</script></head>', 1)
+        url = isolated_auth_url()
+        if url != STAGING_SUPABASE_URL:
+            html = html.replace("</head>", '<script>window.FC_ISOLATED_LEGACY_PROJECTS=true;</script></head>', 1)
+        headers = {**HEADERS, "Content-Security-Policy": POLICY.replace(SUPABASE_URL + "/auth/v1/", url)}
+        html = html.replace("Guardado local independiente · Acceso a IA con cuenta existente",
+                            "Guardado local y sincronización con cuenta de Staging")
+    return HTMLResponse(html, headers=headers)
 
 app.add_api_route("/documents/docx", document_docx, methods=["POST"])
 app.add_api_route("/documents/pdf", document_pdf, methods=["POST"])
@@ -239,6 +270,13 @@ def asset(asset: str):
     content = target.read_text(encoding="utf-8").replace(PRODUCTION_API, "")
     if asset == "app.js":
         content = auth_only_app(content)
+        if isolated_project_cloud():
+            content = content.replace(SUPABASE_URL, isolated_auth_url())
+            content, replaced = re.subn(r"(?m)^const SUPABASE_KEY=[^;]+;",
+                             lambda _: "const SUPABASE_KEY=" + dumps(os.environ["VERTICE_TEST_SUPABASE_PUBLIC_KEY"]) + ";",
+                             content, count=1)
+            if replaced != 1 or SUPABASE_URL in content:
+                raise RuntimeError("Missing isolated Supabase origin")
     elif asset == "evidence.js":
         content = local_evidence(content)
     elif asset == "deliverables.js":

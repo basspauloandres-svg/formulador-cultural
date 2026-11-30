@@ -18,12 +18,18 @@ def auth_only_app(source):
   const allowed=(url.pathname==='/auth/v1/token'&&method==='POST'&&['password','refresh_token'].includes(grant))
    ||(url.pathname==='/auth/v1/user'&&method==='GET')
    ||(url.pathname==='/auth/v1/logout'&&method==='POST'&&url.searchParams.get('scope')==='local');
-  if(url.origin!==SUPABASE_URL||!allowed)return Promise.reject(new Error('Operación de nube no permitida en el ensayo.'));
+  const snapshot=window.FC_ISOLATED_PROJECT_CLOUD&&url.pathname==='/rest/v1/staging_project_snapshots'&&['GET','POST','PATCH'].includes(method);
+  const historical=window.FC_ISOLATED_PROJECT_CLOUD&&method==='GET'&&['/rest/v1/projects','/rest/v1/sections','/rest/v1/evidence'].includes(url.pathname);
+  if(url.origin!==SUPABASE_URL||!(allowed||snapshot||historical))return Promise.reject(new Error('Operación de nube no permitida en el ensayo.'));
   return fetch(input,{...init,redirect:'error'});
  }}
 });
 const sb=stageAuthClient?Object.freeze({auth:stageAuthClient.auth}):null;
-let stagingSession=null;""")
+let stagingSession=null;
+if(window.FC_ISOLATED_PROJECT_CLOUD&&stageAuthClient){
+ window.fcIsolatedProjectCloud=(table='staging_project_snapshots')=>stagingSession?.user?.id===window.fcH01LocalOwner?.()
+  ?stageAuthClient.from(table):null;
+}""")
     # Keep the candidate's session variable null so every original cloud
     # persistence path remains disabled. Its assistants use sb.auth directly.
     start=source.index("function renderAuth(){")
@@ -32,7 +38,7 @@ let stagingSession=null;""")
  const out=q('#authSignedOut'),inside=q('#authSignedIn');
  out.classList.toggle('hidden',!!stagingSession);inside.classList.toggle('hidden',!stagingSession);
  q('#userLabel').textContent=stagingSession?'Cuenta autenticada para IA':'';
- q('#authHelp').textContent=stagingSession?'IA autenticada. El proyecto se guarda exclusivamente en este navegador.':'Puedes formular sin cuenta; entra con tu cuenta existente para consultar la IA.';
+ q('#authHelp').textContent=stagingSession&&window.FC_ISOLATED_PROJECT_CLOUD?'Cuenta de prueba autenticada. Puedes guardar en la nube aislada.':stagingSession?'IA autenticada. El proyecto se guarda exclusivamente en este navegador.':'Puedes formular sin cuenta; entra con tu cuenta existente para consultar la IA.';
 }
 """+source[end:]
     start=source.index("async function initAuth(){")
@@ -40,7 +46,7 @@ let stagingSession=null;""")
     source=source[:start]+"""async function initAuth(){
  if(!sb){q('#authHelp').textContent='Acceso a IA no disponible. Puedes formular localmente.';return}
  const {data}=await sb.auth.getSession();stagingSession=data?.session||null;
- window.fcH01SetAuthenticatedOwner?.(stagingSession?.user?.id||null);renderAuth();
+ window.fcH01SetAuthenticatedOwner?.(stagingSession?.user?.id||null);renderAuth();window.fcH01RefreshCloud?.();
  sb.auth.onAuthStateChange((_event,newSession)=>{stagingSession=newSession;window.fcH01SetAuthenticatedOwner?.(newSession?.user?.id||null);renderAuth()});
 }
 """+source[end:]
