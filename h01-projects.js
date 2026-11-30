@@ -83,7 +83,14 @@ const refreshMeta=()=>{
  rawSet(registryKey,JSON.stringify(list));
 };
 proto.getItem=function(k){return get.call(this,this===storage&&managed(String(k))?ns(current,k):k)};
-proto.setItem=function(k,v){const scoped=this===storage&&managed(String(k));set.call(this,scoped?ns(current,k):k,v);if(scoped&&k===draftKey)refreshMeta()};
+let onProjectWrite;
+proto.setItem=function(k,v){
+ const scoped=this===storage&&managed(String(k)),target=scoped?ns(current,k):k;
+ const changed=scoped&&onProjectWrite&&rawGet(target)!==String(v);
+ set.call(this,target,v);
+ if(scoped&&k===draftKey)refreshMeta();
+ if(changed)onProjectWrite();
+};
 proto.removeItem=function(k){return remove.call(this,this===storage&&managed(String(k))?ns(current,k):k)};
 // Keep the originating document alive while a review is in flight.
 // Other projects may be opened in another tab; do not abandon a live request.
@@ -108,13 +115,51 @@ const openProject=target=>{
  other.opener=null;
 };
 const flush=()=>{if(typeof saveLocal==='function')saveLocal();refreshMeta()};
+const projectIdPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const backupKey=k=>managed(k)&&!/(token|secret|password|credential|auth)/i.test(k);
+const snapshot=()=>Object.fromEntries(keys().filter(backupKey).map(k=>[k,rawGet(ns(current,k))]));
+const hasLocalProject=id=>rawGet(ns(id,draftKey))!==null;
+const sameSnapshot=(a,b)=>Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(key=>a[key]===b[key]);
+const revisionKey=id=>ns(id,'cloud-revision');
+const restoreSnapshot=(id,records)=>{
+ if(!projectIdPattern.test(id)||!records||typeof records!=='object'||Array.isArray(records)
+    ||!Object.entries(records).every(([k,v])=>backupKey(k)&&typeof v==='string')){
+   throw Error('Formato de respaldo incompatible.');
+ }
+ const restored=parse(records[draftKey],null);
+ if(!restored||typeof restored!=='object'||Array.isArray(restored))throw Error('El respaldo no contiene un borrador válido.');
+ if(records.fc_active&&!/^S(?:0[1-9]|1[0-6])$/.test(records.fc_active))throw Error('Sección de recuperación inválida.');
+ if(hasLocalProject(id)){
+   const existing=Object.fromEntries(Object.keys(records).map(k=>[k,rawGet(ns(id,k))]));
+   const count=Array.from({length:storage.length},(_,i)=>key.call(storage,i))
+     .filter(k=>k?.startsWith(prefix+id+':')&&backupKey(k.slice((prefix+id+':').length))).length;
+   if(count!==Object.keys(records).length||!sameSnapshot(existing,records))throw Error('Conflicto de versiones. El borrador local y la copia remota se conservaron.');
+   return;
+ }
+ // Publish the draft last. A failed copy cannot be mistaken for a restorable draft.
+ for(const [k,v] of Object.entries(records))if(k!==draftKey)rawSet(ns(id,k),v);
+ rawSet(ns(id,draftKey),records[draftKey]);
+ const list=parse(rawGet(registryKey),[]);
+ if(!list.some(p=>p.id===id))rawSet(registryKey,JSON.stringify([...list,{
+   id,title:String(restored.S01?.nombre_del_proyecto||'Proyecto recuperado'),sections:sectionCount(restored)
+ }]));
+};
 const exportBackup=()=>{
  flush();
- const records=Object.fromEntries(keys().filter(k=>managed(k)&&!/(token|secret|password|credential|auth)/i.test(k)).map(k=>[k,rawGet(ns(current,k))]));
- const backup={format:'VERTICE_LOCAL_PROJECT',version:1,exportedAt:new Date().toISOString(),records};
+ const backup={format:'VERTICE_LOCAL_PROJECT',version:1,projectId:current,exportedAt:new Date().toISOString(),records:snapshot()};
  const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');
  a.href=url;a.download='VERTICE-proyecto-'+current+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+const importBackup=async file=>{
+ if(!file||file.size>2097152)throw Error('Selecciona un respaldo válido de hasta 2 MB.');
+ const data=JSON.parse(await file.text());
+ if(data?.format!=='VERTICE_LOCAL_PROJECT'||data.version!==1)throw Error('Formato de respaldo incompatible.');
+ const legacyId=file.name.match(/^VERTICE-proyecto-([0-9a-f-]{36})\.json$/i)?.[1];
+ const id=data.projectId||legacyId;
+ if(ownerChanging)throw Error('La cuenta cambió durante la recuperación.');
+ restoreSnapshot(id,data.records);
+ return id;
 };
 const switchTo=target=>{
  if(!parse(rawGet(registryKey),[]).some(p=>p.id===target))throw Error('Proyecto no disponible');
@@ -199,7 +244,113 @@ function mount(){
  open.addEventListener('pointerdown',event=>{if(event.button===0)event.preventDefault()});
  add.addEventListener('pointerdown',event=>{if(event.button===0)event.preventDefault()});
  open.onclick=safe(()=>switchTo(select.value));add.onclick=safe(create);
- const backup=document.createElement('button');backup.type='button';backup.id='h01Backup';backup.textContent='Descargar respaldo';backup.onclick=safe(exportBackup);box.append(info,select,open,add,backup,status);document.querySelector('#guidedJourney').before(box);update();
+ const backup=document.createElement('button');backup.type='button';backup.id='h01Backup';backup.textContent='Descargar respaldo';backup.onclick=safe(exportBackup);
+ box.append(info,select,open,add,backup,status);
+ if(window.FC_ISOLATED_PROJECT_CLOUD){
+   const cloud=document.createElement('select');cloud.setAttribute('aria-label','Proyectos en nube');
+   const syncStatus=document.createElement('p');syncStatus.setAttribute('role','status');syncStatus.textContent='Guardado local';
+   onProjectWrite=()=>{
+     if(syncStatus.textContent==='Guardado en nube')syncStatus.textContent='Cambios locales pendientes de sincronizar';
+   };
+   const button=(label,action)=>{
+     const b=document.createElement('button');b.type='button';b.textContent=label;
+     b.onclick=async()=>{
+       b.disabled=true;
+       try{await action()}catch(error){syncStatus.textContent=error.message||'Sincronización pendiente';}
+       finally{b.disabled=false;}
+     };
+     return b;
+   };
+   let historicalIds=new Set();
+   async function fetchPages(query){
+     const list=[];
+     for(let offset=0;;offset+=200){
+       if(ownerChanging||!window.fcIsolatedProjectCloud?.())throw Error('La sesión cambió.');
+       const {data,error}=await query().range(offset,offset+199);
+       if(error)throw Error('Sincronización pendiente. Conserva el respaldo local.');
+       list.push(...data);
+       if(data.length<200)return list;
+     }
+   }
+   window.fcH01RefreshCloud=async()=>{
+     if(ownerChanging||!window.fcIsolatedProjectCloud?.())return;
+     try{
+       const [saved,history]=await Promise.all([
+         fetchPages(()=>window.fcIsolatedProjectCloud().select('id,title,updated_at').order('updated_at',{ascending:false}).order('id')),
+         fetchPages(()=>window.fcIsolatedProjectCloud('projects').select('id,title,updated_at').order('updated_at',{ascending:false}).order('id')),
+       ]);
+       if(ownerChanging||!window.fcIsolatedProjectCloud?.())return;
+       const savedIds=new Set(saved.map(p=>p.id)),legacy=history.filter(p=>!savedIds.has(p.id));
+       historicalIds=new Set(legacy.map(p=>p.id));
+       const list=[...saved,...legacy], selected=cloud.value;
+       cloud.replaceChildren(new Option('Selecciona un proyecto de tu cuenta',''),...list.map(p=>
+         new Option(p.title+' · '+new Date(p.updated_at).toLocaleString('es-CO'),p.id)));
+       if(list.some(p=>p.id===selected))cloud.value=selected;
+     }catch(error){
+       if(!ownerChanging)syncStatus.textContent=error.message;
+     }
+   };
+   const saveCloud=button('Guardar en nube',async()=>{
+     const table=window.fcIsolatedProjectCloud?.();
+     if(!table||ownerChanging)throw Error('Inicia sesión en la cuenta del borrador para sincronizar.');
+     flush();
+     const records=snapshot(), base=rawGet(revisionKey(current)),revision=uuid();
+     const title=window.fcLocalProjects().find(p=>p.id===current)?.title||'Proyecto sin nombre';
+     const data={title:title.slice(0,240),revision,records,updated_at:new Date().toISOString()};
+     syncStatus.textContent='Sincronización pendiente';
+     const response=base
+       ?await table.update(data).eq('id',current).eq('revision',base).select('revision').maybeSingle()
+       :await table.insert({...data,id:current}).select('revision').single();
+     if(ownerChanging||!window.fcIsolatedProjectCloud?.())return;
+     if(response.error?.code==='23505'||(!response.error&&!response.data)){
+       throw Error('Conflicto de versiones. Se conservaron las copias local y remota.');
+     }
+     if(response.error)throw Error('Sincronización pendiente. El borrador local se conservó.');
+     rawSet(revisionKey(current),response.data.revision);
+     syncStatus.textContent=sameSnapshot(records,snapshot())?'Guardado en nube':'Cambios locales pendientes de sincronizar';
+     await window.fcH01RefreshCloud();
+   });
+   const openCloud=button('Continuar desde nube',async()=>{
+     const table=window.fcIsolatedProjectCloud?.();
+     if(!table||ownerChanging||!cloud.value)throw Error('Selecciona un proyecto de tu cuenta.');
+     const id=cloud.value;
+     flush();
+     if(historicalIds.has(id)){
+       const {data:project,error}=await window.fcIsolatedProjectCloud('projects').select('id,title').eq('id',id).maybeSingle();
+       if(error||!project)throw Error('No se pudo recuperar el proyecto histórico.');
+       const [sections,evidence]=await Promise.all([
+         fetchPages(()=>window.fcIsolatedProjectCloud('sections').select('code,data').eq('project_id',id).order('code')),
+         fetchPages(()=>window.fcIsolatedProjectCloud('evidence').select('*').eq('project_id',id).order('id')),
+       ]);
+       if(ownerChanging||!window.fcIsolatedProjectCloud?.())return;
+       const restored=Object.fromEntries(sections.map(row=>[row.code,row.data]));
+       if(!restored.S01?.nombre_del_proyecto)restored.S01={...restored.S01,nombre_del_proyecto:project.title};
+       restoreSnapshot(id,{[draftKey]:JSON.stringify(restored),fc_active:'S01','vt-staging-evidence-v1':JSON.stringify(evidence)});
+     }else{
+       const {data,error}=await table.select('id,revision,records').eq('id',id).maybeSingle();
+       if(ownerChanging||!window.fcIsolatedProjectCloud?.())return;
+       if(error||!data)throw Error('No se pudo recuperar el proyecto. Se conservó el borrador local.');
+       restoreSnapshot(id,data.records);
+       rawSet(revisionKey(id),data.revision);
+     }
+     switchTo(id);
+     syncStatus.textContent='Guardado en nube';
+   });
+   const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.hidden=true;
+   const restore=button('Recuperar respaldo',async()=>file.click());
+   file.onchange=async()=>{
+     try{
+       if(ownerChanging)return;
+       flush();
+       const id=await importBackup(file.files[0]);
+       if(!ownerChanging)switchTo(id);
+     }catch(error){syncStatus.textContent=error.message||'No se pudo recuperar el respaldo.';}
+     finally{file.value='';}
+   };
+   box.append(cloud,openCloud,saveCloud,restore,file,syncStatus);
+   window.fcH01RefreshCloud();
+ }
+ document.querySelector('#guidedJourney').before(box);update();
  window.addEventListener('storage',event=>{if(event.key===registryKey)update()});
  document.addEventListener('input',e=>{if(e.target.matches?.('[data-field]')){status.textContent='Cambios pendientes de guardar';clearTimeout(window.__h01SaveTimer);window.__h01SaveTimer=setTimeout(safe(()=>{flush();status.textContent='Guardado local';update()}),450)}});
  document.addEventListener('focusout',e=>{if(e.target.matches?.('[data-field]'))safe(()=>{flush();status.textContent='Guardado local';update()})()});
