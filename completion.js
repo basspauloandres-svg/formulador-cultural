@@ -283,7 +283,7 @@ function renderS11(){
   <div class="didactic-question">¿Qué debe ocurrir para lograr este resultado?</div>
   <p class="assistant-lead">Una actividad es una acción concreta que puedes realizar. Piensa primero qué harás para producir el resultado. Ejemplo: realizar seis talleres de trombón. Escribe solo lo que ya has decidido; las fechas y costos se completan después.</p>
   <label class="didactic-main-label">Tu idea<textarea data-act-plain="${x.id}" placeholder="Ejemplo: Se necesitan 6 talleres de trombón.">${esc(x.plainText||'')}</textarea></label>
-  <div class="activity-ai-actions"><button type="button" data-act-help="${x.id}">Ver ejemplos y preguntas de ayuda</button><button type="button" data-act-convert="${x.id}" ${x.plainText?'':'disabled'}>Preparar mi actividad</button></div>
+  <div class="activity-ai-actions"><button type="button" data-act-help="${x.id}">Ver ejemplos y preguntas de ayuda</button><button type="button" data-act-convert="${x.id}" ${x.plainText?.trim()?'':'disabled'}>Preparar mi actividad</button></div>
   ${window.FC_LOCAL_PROJECTS?`<div class="indicator-field-guide"><strong>Asistencia contextual</strong><p>La IA puede sugerir una acción a partir de tu resultado, objetivo e idea. La propuesta es editable y requiere tu aprobación.</p><button type="button" data-act-ai="${esc(x.id)}">Proponer actividad con IA</button><div role="status" data-act-ai-status="${esc(x.id)}"></div></div>`:''}
   <div class="writing-help-panel ${x.showActivityHelp?'':'hidden'}" data-act-help-panel="${x.id}">
     <strong>Ayuda basada en este proyecto</strong>
@@ -334,7 +334,17 @@ function bindS11(s){
  });
 
  $('#focusCreateActivity')&&($('#focusCreateActivity').onclick=()=>{const r=confirmedResults().find(x=>x.id===focusedResultId);if(!r)return;const id=`ACT${s.items.length+1}-${Date.now().toString().slice(-4)}`;s.items.push({id,activityId:id,objectiveId:r.objectiveId||'',objectiveText:r.objectiveText||'',causeId:r.causeId||r.objectiveId||'',resultId:r.id,resultText:r.text||'[POR VERIFICAR]',text:'',plainText:'',confirmed:false,status:'manual',source:'usuario',provenance:'correccion_s16',note:'',showActivityHelp:true,updatedAt:null});cursors.S11=s.items.length-1;focusedResultId='';write('S11',s);renderS11()});
- document.querySelectorAll('[data-act-plain]').forEach(el=>el.oninput=()=>{const x=s.items.find(i=>i.id===el.dataset.actPlain);x.plainText=el.value;x.confirmed=false;write('S11',s)});
+ document.querySelectorAll('[data-act-plain]').forEach(el=>{
+  const prepare=el.closest('.activity-assistant-card')?.querySelector('[data-act-convert]');
+  el.oninput=()=>{
+   const x=s.items.find(i=>i.id===el.dataset.actPlain);
+   if(!x)return;
+   x.plainText=el.value;
+   x.confirmed=false;
+   if(prepare)prepare.disabled=!x.plainText.trim();
+   write('S11',s);
+  };
+ });
  document.querySelectorAll('[data-act-text]').forEach(el=>el.oninput=()=>{const x=s.items.find(i=>i.id===el.dataset.actText);if(!x)return;x.text=el.value.trim();x.confirmed=false;x.source='usuario_editado';x.updatedAt=new Date().toISOString();write('S11',s)});
  document.querySelectorAll('[data-act-note]').forEach(el=>el.oninput=()=>{const x=s.items.find(i=>i.id===el.dataset.actNote);if(!x)return;x.note=el.value.trim();write('S11',s)});
  document.querySelectorAll('[data-act-help]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.actHelp);x.showActivityHelp=!x.showActivityHelp;write('S11',s);renderS11()});

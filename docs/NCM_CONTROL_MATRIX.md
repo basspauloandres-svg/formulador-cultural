@@ -192,3 +192,9 @@ Para la revisión humana, iniciar un proyecto sintético de banda en Villamaría
 
 - Base `34e50ca` · FAIL local reproducido en Chromium, 1280 × 720. Después de crear un borrador y navegar, el clic en «Continuar proyecto» quedó interceptado por el menú lateral fijo.
 - Corrección · El gestor de proyectos ocupa una fila de ancho completo encima de la navegación y el panel. Chromium completó la ida y vuelta entre dos borradores sintéticos, recuperó S01 y S02 según el proyecto, conservó el texto introducido antes del cambio y recuperó las 16 secciones y la evidencia local del borrador original. También pasaron el cálculo de Vester y la edición, aprobación y recarga del indicador de prueba.
+
+### S11 — Actividad a partir de una idea en Tumaco
+
+- FAIL reproducido en el navegador en la nube sobre Staging `325e0dd`. Escribir en «Tu idea» y salir del campo conservaban el texto, pero «Preparar mi actividad» seguía deshabilitado hasta un redibujado. La edición directa permitió conservar y aprobar una actividad sintética.
+- Corrección focalizada sobre `faceac30`. El evento de escritura actualiza el botón de la tarjeta con el mismo criterio de texto no vacío que usa la conversión. Se conserva el foco y la aprobación explícita.
+- PASS en Chromium local. La regresión integral comprobó espacios, escritura, conservación del foco, borrado, pegado real y preparación de una propuesta de actividad para Tumaco pendiente de aprobación. El ensayo se ejecutó sin llamadas a IA ni datos reales.
