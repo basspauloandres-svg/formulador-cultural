@@ -15,6 +15,21 @@ const managed=k=>typeof k==='string'&&(k.startsWith('formulador-cultural-')||k.s
 const rawGet=k=>get.call(storage,k),rawSet=(k,v)=>set.call(storage,k,v);
 const parse=(v,f)=>{try{return JSON.parse(v)||f}catch{return f}};
 let registry=parse(rawGet(registryKey),[]);
+if(!Array.isArray(registry))registry=[];
+// Recover only valid draft records in the current immutable owner namespace.
+// Never scan other account namespaces or copy guest records into an account.
+const recovered=[];
+const draftSuffix=':'+draftKey;
+for(let i=0;i<storage.length;i++){
+ const k=key.call(storage,i);
+ if(!k?.startsWith(prefix)||!k.endsWith(draftSuffix))continue;
+ const projectId=k.slice(prefix.length,-draftSuffix.length);
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(projectId)||registry.some(p=>p?.id===projectId))continue;
+ const record=parse(rawGet(k),null);
+ if(!record||typeof record!=='object'||Array.isArray(record)||!Object.keys(record).some(code=>/^S(?:0[1-9]|1[0-6])$/.test(code)))continue;
+ recovered.push({id:projectId,title:String(record.S01?.nombre_del_proyecto||'Proyecto local recuperado'),updatedAt:null,createdAt:null,recovered:true});
+}
+if(recovered.length){registry=[...registry,...recovered];rawSet(registryKey,JSON.stringify(registry));}
 // The URL anchors each document to its project even when another tab changes selection.
 const requested=new URL(location.href).searchParams.get('project');
 // If the active pointer is absent or stale, resume an existing project
@@ -161,13 +176,13 @@ function territoryWarning(){
 }
 function mount(){
  const host=document.querySelector('#authCard');if(!host)return;
- const box=document.createElement('section');box.className='guided-journey';box.id='h01Projects';box.style.cssText='position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px;margin:12px 0';
+ const box=document.createElement('section');box.className='guided-journey';box.id='h01Projects';box.style.cssText='position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px;margin:12px 0;background:#112c37;color:#f0f7f5';
  const info=document.createElement('div');info.style.flex='1 1 180px';
  const heading=document.createElement('strong');heading.textContent='Mis proyectos';
  const detail=document.createElement('div');detail.className='auth-help';detail.id='h01ActiveProject';info.append(heading,detail);
- const select=document.createElement('select');select.id='h01ProjectSelect';select.setAttribute('aria-label','Mis proyectos');select.style.cssText='max-width:100%;min-width:0;flex:1 1 160px';
- const open=document.createElement('button');open.type='button';open.id='h01Continue';open.textContent='Continuar proyecto';
- const add=document.createElement('button');add.type='button';add.id='h01New';add.textContent='Nuevo proyecto';add.className='primary';
+ const select=document.createElement('select');select.id='h01ProjectSelect';select.setAttribute('aria-label','Mis proyectos');select.style.cssText='max-width:100%;min-width:0;flex:1 1 160px;min-height:44px';
+ const open=document.createElement('button');open.type='button';open.id='h01Continue';open.textContent='Continuar proyecto';open.style.minHeight='44px';
+ const add=document.createElement('button');add.type='button';add.id='h01New';add.textContent='Nuevo proyecto';add.className='primary';add.style.minHeight='44px';
  const status=document.createElement('span');status.className='auth-help';status.setAttribute('role','status');status.textContent=owner==='guest'?'Proyectos locales sin sesión. Si guardaste con una cuenta, inicia sesión con esa misma cuenta.':'Proyectos locales de tu cuenta, en este navegador.';
  const update=()=>{const list=window.fcLocalProjects(),item=list.find(p=>p.id===current),selected=select.value||current;const signature=JSON.stringify(list.map(p=>[p.id,p.title]));if(select.dataset.signature!==signature){select.replaceChildren(...list.map(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.title;return o}));select.value=list.some(p=>p.id===selected)?selected:current;select.dataset.signature=signature}detail.textContent=(item?.title||'Proyecto sin nombre')+' · '+(item?.sections||0)+'/16 secciones con registro · '+(item?.updatedAt?new Date(item.updatedAt).toLocaleString('es-CO'):'');};
  const safe=fn=>()=>{try{fn()}catch(e){status.textContent='No se pudo guardar o cambiar de proyecto. Conserva esta página y revisa el almacenamiento.';console.error(e)}};
