@@ -1,0 +1,63 @@
+name: Staging account recovery
+on:
+  push:
+    branches: [staging/2026-11-30-project-cloud-isolated]
+  pull_request:
+    branches: [staging/2026-11-26-editorial-review]
+    paths: ['.github/workflows/staging-project-cloud.yml']
+permissions:
+  contents: read
+jobs:
+  isolated-supabase:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.39.2
+      - run: pip install -r backend/requirements.txt
+      - run: |
+          npm install --no-save --no-package-lock --ignore-scripts @playwright/test@1.56.1 @supabase/supabase-js@2.75.1
+          npx playwright install --with-deps chromium
+      - name: Start disposable Supabase and apply test schema
+        run: |
+          mkdir -p "$RUNNER_TEMP/vertice-cloud"
+          cd "$RUNNER_TEMP/vertice-cloud"
+          supabase init
+          supabase start
+          settings="$(supabase status -o json)"
+          db="$(python -c 'import json,sys; print(json.load(sys.stdin)["DB_URL"])' <<< "$settings")"
+          anon="$(python -c 'import json,sys; print(json.load(sys.stdin)["ANON_KEY"])' <<< "$settings")"
+          python -c 'import sys,urllib.parse; u=urllib.parse.urlsplit(sys.argv[1]); assert u.hostname in ("127.0.0.1","localhost") and u.port==54322' "$db"
+          psql "$db" -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/backend/schema.sql"
+          psql "$db" -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/scripts/fixtures/staging_project_snapshots.sql"
+          echo "::add-mask::$anon"
+          echo "VERTICE_TEST_SUPABASE_PUBLIC_KEY=$anon" >> "$GITHUB_ENV"
+          echo "VERTICE_TEST_SUPABASE_URL=http://127.0.0.1:54321" >> "$GITHUB_ENV"
+          echo "VERTICE_AUTH_MODE=isolated" >> "$GITHUB_ENV"
+      - name: Auth, RLS and 45-request burst
+        run: python scripts/staging_snapshot_supabase.py
+      - name: Recover projects in fresh browser contexts
+        run: |
+          python -m uvicorn staging_preview:app --app-dir backend --host 127.0.0.1 --port 8765 > "$RUNNER_TEMP/cloud-staging.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 12); do
+            if curl --silent --fail http://127.0.0.1:8765/health | python -c 'import json,sys; assert json.load(sys.stdin)["cloud"] is True'; then break; fi
+            sleep 2
+          done
+          node e2e/staging-account-recovery.cjs
+      - name: Destroy disposable stack
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/vertice-cloud/supabase/config.toml"; then
+            cd "$RUNNER_TEMP/vertice-cloud"
+            supabase stop --no-backup
+          fi
