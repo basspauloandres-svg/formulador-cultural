@@ -255,3 +255,17 @@ Base de código funcional `8d0984614f408890ae8868e4f70206dd467f0de9`. Único aju
 | Verificación final de nodos persistidos con origen S06_VALIDATION | BLOCKED | La aserción de igualdad de nodos en la línea 46 no se ejecutó. La simulación histórica conserva su estado SIMULATED. |
 
 Ejecución: `npx playwright test --config=playwright-s06.config.cjs`. Evidencia local: `test-results/s06-candidate-S06-acceptan-4324e-fer-synthetic-local-fixture/error-context.md` y `trace.zip`. SHA-256 de la traza: `30d4405ba851d120855b0f0d3f8fb7cbac22a486aefb827310c25cdd7b82de68`. Se detuvo la ejecución ante el bloqueo de S07. Sin cambios funcionales, servicios facturables, activación de cuentas, fusión ni despliegue.
+
+
+### S06–S07 — Aceptación local del recorrido (30 nov)
+
+Código funcional del candidato base `8d0984614f408890ae8868e4f70206dd467f0de9`. Se ajustó únicamente la prueba existente para abrir «Ver detalle técnico» en S07. `simple_tree_ui.js` coloca `#treeWizard` dentro de `details.st-technical`, cerrado al entrar. `tree_validation_bridge.js` monta allí el resumen. La expectativa anterior de visibilidad inmediata queda documentada como un fallo del recorrido automatizado.
+
+| Control | Estado | Evidencia |
+|---|---|---|
+| S06: aviso y salto | PASS | «Faltan 5 comparaciones» visible dentro del área de visualización. El botón abrió la comparación 2 de 6. |
+| S06: valores dirigidos, cero y resultados | PASS | Seis valoraciones guardadas: A→B 2, B→A 2, A→C 3, C→A 0, B→C 2, C→B 1. Tres tarjetas de resultados visibles. |
+| S07: transferencia y detalle técnico | PASS | Se entró por «Continuar» desde S06. Cada situación A, B y C tuvo una tarjeta con el botón «Elegir esta situación» visible. Al abrir el detalle técnico se mostró «Datos que llegan desde S06» con las tres situaciones. |
+| S07: nodos guardados | PASS | Los nodos vigentes con origen `S06_VALIDATION` fueron exactamente A, B y C, los tres identificadores confirmados en S06. |
+
+`npx playwright test --config=playwright-s06.config.cjs`, Playwright 1.56.1, Chromium local, un worker, resultado `1 passed (5.3s)`. Datos sintéticos; navegador limitado al origen local. Se conserva la evidencia del intento intermedio FAIL en que Playwright reportó invisible el `<strong>` de A al medirlo directamente. Traza SHA-256 `eeda6ee5669fb4b6b1f25c507eea5b21c66a679c0591083ec9df4a805ec59647`. La aserción final verifica la tarjeta y su acción visible, además de cotejar el texto y los nodos guardados. La simulación histórica retiene su clasificación SIMULATED. Alcance exclusivamente local y focalizado en S06–S07, sin cambios funcionales, fusión ni despliegue.

@@ -41,7 +41,14 @@ test('S06 acceptance and S07 transfer, synthetic local fixture',async({page})=>{
  expect(confirmed).toEqual(['A','B','C']);
  await page.locator('#scContinue').click();
  await expect(page.locator('#counter')).toContainText('S07');
- await expect(page.locator('#causalBridgeSummary')).toBeVisible();
+ for(const id of confirmed){
+   const card=page.locator('#simpleTreeFlow .st-central-list article').filter({hasText:'Situación sintética '+id});
+   await expect(card.getByRole('button',{name:'Elegir esta situación'})).toBeVisible();
+ }
+ await page.locator('details.st-technical > summary').click();
+ const bridge=page.locator('#causalBridgeSummary');
+ await expect(bridge).toBeVisible();
+ await expect(bridge.locator('.causal-bridge-vars li')).toHaveText(confirmed.map(id=>'Situación sintética '+id));
  const nodes=await page.evaluate(()=>JSON.parse(localStorage.getItem('formulador-cultural-problem-tree-v1')).nodes.filter(n=>n.origin==='S06_VALIDATION'&&!n.stale).map(n=>n.id).sort());
  expect(nodes).toEqual(confirmed);
 });
