@@ -12,13 +12,24 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   if(e.target?.closest?.('#panel'))dirtySections.add(active);
 },true);
+const clickBaselines=new Map();
+function sectionContent(code){
+  if(typeof draft==='undefined')return null;
+  return JSON.stringify(draft[code]||{});
+}
 document.addEventListener('click',e=>{
   const b=e.target?.closest?.('#panel button');
-  if(b&&!b.matches('[data-k], #prev, #next, #mPrev, #mNext'))dirtySections.add(active);
+  if(!b||b.matches('[data-k], #prev, #next, #mPrev, #mNext'))return;
+  if(!clickBaselines.has(active))clickBaselines.set(active,sectionContent(active));
 },true);
 
 async function persistCurrent(){
   // No capturar ni persistir el DOM si el usuario no cambió esta sección.
+  if(clickBaselines.has(active)){
+    const before=clickBaselines.get(active),after=sectionContent(active);
+    if(before===null||after===null||before!==after)dirtySections.add(active);
+    clickBaselines.delete(active);
+  }
   if(!dirtySections.has(active))return true;
   try{
     if(typeof saveLocal==='function')saveLocal();
