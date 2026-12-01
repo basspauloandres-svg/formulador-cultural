@@ -15,12 +15,19 @@ function propose(nodes,pairs){
  if(!c||(!existing.length&&(c.reviewed||c.zone!=='outside')))return nodes;
  const edges=pairs.filter(p=>ids.has(p.aId)&&ids.has(p.bId)&&p.aId!==p.bId).flatMap(p=>p.decision==='a_to_b'?[[p.aId,p.bId]]:p.decision==='b_to_a'?[[p.bId,p.aId]]:[]);
  const has=(a,b)=>edges.some(e=>e[0]===a&&e[1]===b);
+ const reachable=(a,b,seen=new Set())=>{if(a===b)return true;if(seen.has(a))return false;seen.add(a);return edges.some(e=>e[0]===a&&reachable(e[1],b,seen))};
+ const direct=eligible.filter(n=>n.id!==c.id&&has(n.id,c.id)!==has(c.id,n.id)&&!(reachable(n.id,c.id)&&reachable(c.id,n.id)));
  return nodes.map(n=>{
   if(n.reviewed||n.stale||n.origin!=='S06_VALIDATION'||n.zone!=='outside')return n;
   if(n.id===c.id)return {...n,zone:'central',parentId:null,reviewed:false};
   const before=has(n.id,c.id),after=has(c.id,n.id);
-  if(before===after)return n;
-  return {...n,zone:before?'direct_cause':'direct_effect',parentId:c.id,reviewed:false};
+  if(reachable(n.id,c.id)&&reachable(c.id,n.id))return n;
+  if(before!==after)return {...n,zone:before?'direct_cause':'direct_effect',parentId:c.id,reviewed:false};
+  const parents=direct.filter(p=>p.id!==n.id&&((has(n.id,p.id)&&has(p.id,c.id))||(has(c.id,p.id)&&has(p.id,n.id))));
+  if(parents.length!==1)return n;
+  const p=parents[0],cause=has(n.id,p.id)&&has(p.id,c.id);
+  if(cause&&reachable(c.id,n.id)||!cause&&reachable(n.id,c.id))return n;
+  return {...n,zone:cause?'indirect_cause':'indirect_effect',parentId:p.id,reviewed:false};
  });
 }
 function sync(){const cv=cvState(),vars=(cv.variables||[]).filter(x=>x.status==='confirmed'&&String(x.text||'').trim());if(vars.length<2)return false;const s={nodes:[],phase:'intro',sourceSignature:'',reviewed:{},...treeState()},existing=s.nodes||[],byId=new Map(existing.map(n=>[n.id,n])),byText=new Map(existing.map(n=>[norm(n.text),n])),confirmedIds=new Set();const next=[];for(const v of vars){let n=byId.get(v.id)||byText.get(norm(v.sourceText))||byText.get(norm(v.text));if(n){n={...n,id:v.id,text:v.text,stale:false,origin:n.origin==='manual'?'manual':'S06_VALIDATION',causalRole:v.role||'unclassified',causalNote:v.note||''}}else n={id:v.id,text:v.text,zone:'outside',justification:'',parentId:null,reviewed:false,origin:'S06_VALIDATION',stale:false,causalRole:v.role||'unclassified',causalNote:v.note||''};confirmedIds.add(v.id);next.push(n)}for(const n of existing){if(confirmedIds.has(n.id)||n.origin==='manual')continue;if(n.origin==='S05'||n.origin==='S06_VALIDATION'){next.push({...n,zone:'outside',stale:true,reviewed:false})}else next.push(n)}s.nodes=propose(next,cv.pairs||[]);s.sourceSignature=rawS05Signature();s.causalValidationSignature=cv.sourceSignature||'';saveTree(s);return true}
