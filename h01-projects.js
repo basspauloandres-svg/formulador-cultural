@@ -414,18 +414,20 @@ function mount(){
        if(!ownerChanging)syncStatus.textContent=error.message;
      }
    };
-   let syncTimer, syncing=false, blocked=false, pending=false, retryDelay=5000;
+   let syncTimer, syncing=false, blocked=false, pending=false, retryDelay=5000, recovering=false;
+   const isBackup=()=>Boolean(parse(rawGet(registryKey),[]).find(p=>p.id===current)?.recoveryBackupOf);
    const scheduleSync=()=>{
      pending=true;
      clearTimeout(syncTimer);
-     if(!blocked&&!ownerChanging&&owner!=='guest')syncTimer=setTimeout(()=>runSync(false),retryDelay);
+     if(!blocked&&!recovering&&!isBackup()&&!ownerChanging&&owner!=='guest')syncTimer=setTimeout(()=>runSync(false),retryDelay);
    };
    onProjectWrite=()=>{
      syncStatus.textContent=blocked?'Conflicto de versiones. Cambios conservados localmente.':'Cambios locales pendientes de sincronizar';
      scheduleSync();
    };
    const runSync=async(manual)=>{
-     if(syncing||ownerChanging||owner==='guest'||!window.fcIsolatedProjectCloud?.()||(!manual&&(blocked||!pending)))return;
+     if(syncing||recovering||ownerChanging||owner==='guest'||(!manual&&(blocked||!pending||isBackup())))return;
+     if(!window.fcIsolatedProjectCloud?.()){if(pending&&!manual)scheduleSync();return;}
      syncing=true;pending=false;clearTimeout(syncTimer);
      try{await persistCloud(manual)}
      catch(error){pending=true;blocked=error.conflict===true;retryDelay=Math.min(retryDelay*2,60000);syncStatus.textContent=error.message||'Sincronización pendiente';}
@@ -439,13 +441,15 @@ function mount(){
      flush();
      const records=snapshot(), revision=uuid();
      let base=rawGet(revisionKey(current));
-     if(manual&&blocked){
+     if(manual){
        const remote=await table.select('revision,records').eq('id',current).maybeSingle();
        if(remote.error)throw Error('No se pudo consultar la nube. Conserva el respaldo local.');
+       if(remote.data&&sameSnapshot(records,remote.data.records)){rawSet(revisionKey(current),remote.data.revision);blocked=false;retryDelay=5000;syncStatus.textContent='Guardado en nube';return;}
        if(remote.data&&remote.data.revision!==base){
-         if(!confirm('Hay una versión diferente en nube. ¿Conservarla como respaldo local independiente y publicar el borrador de este dispositivo?')){pending=true;return;}
+         if(!confirm('Hay una versión diferente en nube. ¿Conservarla como respaldo local independiente y publicar el borrador de este dispositivo?')){pending=true;blocked=true;return;}
          const backupId=uuid();
          restoreSnapshot(backupId,remote.data.records);
+         if(!sameSnapshot(projectSnapshot(backupId),remote.data.records))throw Error('No se pudo verificar el respaldo remoto.');
          const list=parse(rawGet(registryKey),[]);
          const item=list.find(p=>p.id===backupId);
          item.recoveryBackupOf=current;item.title='Respaldo de nube · '+item.title;
@@ -479,6 +483,8 @@ function mount(){
      const table=window.fcIsolatedProjectCloud?.();
      if(!table||ownerChanging||!cloud.value)throw Error('Selecciona un proyecto de tu cuenta.');
      if(syncing)throw Error('Espera a que termine la sincronización.');
+     recovering=true;clearTimeout(syncTimer);
+     try{
      const id=cloud.value;
      flush();
      if(historicalIds.has(id)){
@@ -520,6 +526,7 @@ function mount(){
      }
      switchTo(id);
      syncStatus.textContent='Guardado en nube';
+     }finally{recovering=false;if(pending&&!blocked)scheduleSync();}
    });
    box.append(cloud,openCloud,saveCloud,syncStatus);
    window.fcH01RefreshCloud();
