@@ -194,6 +194,7 @@ async def staging_objectives(req: ObjectiveBatch, authorization: str=Header(defa
             "No inventes datos, metas, lugares, actividades ni compromisos. Una frase breve por elemento. "
             'Responde JSON válido con la forma {"items":[{"id":"identificador","text":"propuesta"}]} solo para los identificadores pending.'+BOUNDARY)
     payload={"model":model,"temperature":0.1,"max_completion_tokens":3000,
+             "response_format":{"type":"json_object"},
              "messages":[{"role":"system","content":system},{"role":"user","content":data_message(nodes=[n.model_dump() for n in req.nodes],pending=req.pending,context=req.context)}]}
     if model.startswith("openai/gpt-oss-"):
         payload.update(reasoning_effort="low",include_reasoning=False)
@@ -209,7 +210,10 @@ async def staging_objectives(req: ObjectiveBatch, authorization: str=Header(defa
         MODEL_BUDGET.observe("section_draft",data)
         raw=safe_model_content(data["choices"][0]["message"],credential=groq_key())
         return {"items":parse_objective_batch(raw,req),"requires_approval":True,"origin":"MODEL_PROPOSAL_UNVERIFIED"}
-    except (httpx.HTTPError,ValueError,KeyError,IndexError,TypeError):
+    except (httpx.HTTPError,ValueError,KeyError,IndexError,TypeError) as exc:
+        import logging
+        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        logging.getLogger("uvicorn.error").warning("s09_generation_failure type=%s provider_status=%s", type(exc).__name__, status)
         raise HTTPException(502,"No se obtuvo una propuesta utilizable. Conserva tus avances.") from None
 
 
