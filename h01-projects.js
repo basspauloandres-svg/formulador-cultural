@@ -414,11 +414,11 @@ function mount(){
        if(!ownerChanging)syncStatus.textContent=error.message;
      }
    };
-   let syncTimer, syncing=false, blocked=false, pending=false;
+   let syncTimer, syncing=false, blocked=false, pending=false, retryDelay=5000;
    const scheduleSync=()=>{
      pending=true;
      clearTimeout(syncTimer);
-     if(!blocked&&!ownerChanging&&owner!=='guest')syncTimer=setTimeout(()=>runSync(false),5000);
+     if(!blocked&&!ownerChanging&&owner!=='guest')syncTimer=setTimeout(()=>runSync(false),retryDelay);
    };
    onProjectWrite=()=>{
      syncStatus.textContent=blocked?'Conflicto de versiones. Cambios conservados localmente.':'Cambios locales pendientes de sincronizar';
@@ -428,7 +428,7 @@ function mount(){
      if(syncing||ownerChanging||owner==='guest'||!window.fcIsolatedProjectCloud?.()||(!manual&&(blocked||!pending)))return;
      syncing=true;pending=false;clearTimeout(syncTimer);
      try{await persistCloud(manual)}
-     catch(error){pending=true;blocked=true;syncStatus.textContent=error.message||'Sincronización pendiente';}
+     catch(error){pending=true;blocked=error.conflict===true;retryDelay=Math.min(retryDelay*2,60000);syncStatus.textContent=error.message||'Sincronización pendiente';}
      finally{syncing=false;if(pending&&!blocked)scheduleSync();}
    };
    window.addEventListener('online',()=>{if(!blocked)scheduleSync()});
@@ -443,7 +443,7 @@ function mount(){
        const remote=await table.select('revision,records').eq('id',current).maybeSingle();
        if(remote.error)throw Error('No se pudo consultar la nube. Conserva el respaldo local.');
        if(remote.data&&remote.data.revision!==base){
-         if(!confirm('Hay una versión diferente en nube. ¿Conservarla como respaldo local independiente y publicar el borrador de este dispositivo?'))return;
+         if(!confirm('Hay una versión diferente en nube. ¿Conservarla como respaldo local independiente y publicar el borrador de este dispositivo?')){pending=true;return;}
          const backupId=uuid();
          restoreSnapshot(backupId,remote.data.records);
          const list=parse(rawGet(registryKey),[]);
@@ -461,7 +461,7 @@ function mount(){
        :await table.insert({...data,id:current}).select('revision').single();
      if(ownerChanging||!window.fcIsolatedProjectCloud?.())return;
      if(response.error?.code==='23505'||(!response.error&&!response.data)){
-       throw Error('Conflicto de versiones. Se conservaron las copias local y remota.');
+       throw Object.assign(Error('Conflicto de versiones. Se conservaron las copias local y remota.'),{conflict:true});
      }
      if(response.error)throw Error('Sincronización pendiente. El borrador local se conservó.');
      rawSet(revisionKey(current),response.data.revision);
@@ -472,14 +472,13 @@ function mount(){
        throw Error('Guardado enviado, pero su integridad no pudo verificarse. Conserva el respaldo local.');
      }
      syncStatus.textContent=sameSnapshot(records,snapshot())?'Guardado en nube':'Cambios locales pendientes de sincronizar';
-     blocked=false;
+     blocked=false;retryDelay=5000;
      await window.fcH01RefreshCloud();
    };
    const openCloud=button('Continuar desde nube',async()=>{
      const table=window.fcIsolatedProjectCloud?.();
      if(!table||ownerChanging||!cloud.value)throw Error('Selecciona un proyecto de tu cuenta.');
      if(syncing)throw Error('Espera a que termine la sincronización.');
-     clearTimeout(syncTimer);blocked=true;
      const id=cloud.value;
      flush();
      if(historicalIds.has(id)){
@@ -513,6 +512,7 @@ function mount(){
        rawSet(revisionKey(id),data.revision);
      }
      if(id===current){
+       clearTimeout(syncTimer);blocked=true;
        // The in-memory draft predates restoration; reload without re-saving it.
        dirty=false;
        location.reload();
