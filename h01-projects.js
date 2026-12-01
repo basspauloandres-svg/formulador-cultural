@@ -23,7 +23,7 @@ const projectRecords=new Set([
 ].map(key=>'formulador-cultural-'+key).concat('fc_active','vt-staging-evidence-v1'));
 const isRecord=value=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value);
 const managed=k=>typeof k==='string'&&(k.startsWith('formulador-cultural-')||k.startsWith('fc_')||k==='vt-staging-evidence-v1');
-const rawGet=k=>get.call(storage,k),rawSet=(k,v)=>set.call(storage,k,v);
+const rawGet=k=>get.call(storage,k),rawSet=(k,v)=>set.call(storage,k,v),rawRemove=k=>remove.call(storage,k);
 const parse=(v,f)=>{try{return JSON.parse(v)||f}catch{return f}};
 let registry=parse(rawGet(registryKey),[]);
 if(!Array.isArray(registry))registry=[];
@@ -89,7 +89,8 @@ const keys=()=>{const result=[];for(let i=0;i<storage.length;i++){const k=key.ca
 const refreshMeta=()=>{
  const list=parse(rawGet(registryKey),[]),d=parse(rawGet(ns(current,draftKey)),{});
  const item=list.find(x=>x.id===current);if(!item)return;
- item.title=String(d.S01?.nombre_del_proyecto||'Proyecto sin nombre').trim()||'Proyecto sin nombre';
+ const name=String(d.S01?.nombre_del_proyecto||'Proyecto sin nombre').trim()||'Proyecto sin nombre';
+ item.title=item.recoveryBackupOf?'Respaldo local · '+name:name;
  item.updatedAt=new Date().toISOString();item.sections=sectionCount(d);
  rawSet(registryKey,JSON.stringify(list));
 };
@@ -129,29 +130,76 @@ const flush=()=>{if(typeof saveLocal==='function')saveLocal();refreshMeta()};
 const snapshot=()=>Object.fromEntries(keys().filter(k=>projectRecords.has(k)).map(k=>[k,rawGet(ns(current,k))]));
 const hasLocalProject=id=>rawGet(ns(id,draftKey))!==null;
 const sameSnapshot=(a,b)=>Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(key=>a[key]===b[key]);
+const projectKeys=id=>Array.from({length:storage.length},(_,i)=>key.call(storage,i))
+ .filter(k=>k?.startsWith(prefix+id+':')&&projectRecords.has(k.slice((prefix+id+':').length)))
+ .map(k=>k.slice((prefix+id+':').length));
+const projectSnapshot=id=>Object.fromEntries(projectKeys(id).map(k=>[k,rawGet(ns(id,k))]));
 const revisionKey=id=>ns(id,'cloud-revision');
-const restoreSnapshot=(id,records)=>{
+const archiveLocalProject=id=>{
+ const records=projectSnapshot(id),draft=parse(records[draftKey],null);
+ if(!isRecord(draft))throw Error('La copia local no admite un respaldo seguro. Conserva el borrador.');
+ const backupId=uuid(),now=new Date().toISOString(),written=[];
+ try{
+   for(const [k,v] of Object.entries(records)){
+     if(k===draftKey)continue;
+     rawSet(ns(backupId,k),v);written.push(k);
+   }
+   rawSet(ns(backupId,draftKey),records[draftKey]);written.push(draftKey);
+   if(!sameSnapshot(projectSnapshot(backupId),records))throw Error('La copia de seguridad no coincide.');
+   const list=parse(rawGet(registryKey),[]);
+   rawSet(registryKey,JSON.stringify([...list,{
+     id:backupId,recoveryBackupOf:id,createdAt:now,updatedAt:now,
+     title:'Respaldo local · '+String(draft.S01?.nombre_del_proyecto||'Proyecto'),
+     sections:sectionCount(draft)
+   }]));
+   return backupId;
+ }catch(error){
+   for(const k of written)rawRemove(ns(backupId,k));
+   throw Error('No se pudo conservar una copia local segura. La recuperación fue cancelada.');
+ }
+};
+const restoreSnapshot=(id,records,{allowReplace=false}={})=>{
  if(!projectIdPattern.test(id)||!records||typeof records!=='object'||Array.isArray(records)
     ||!Object.entries(records).every(([k,v])=>projectRecords.has(k)&&validBackupRecord(k,v))){
    throw Error('Formato de respaldo incompatible.');
  }
  const restored=parse(records[draftKey],null);
- if(!restored||typeof restored!=='object'||Array.isArray(restored))throw Error('El respaldo no contiene un borrador válido.');
- if(records.fc_active&&!/^S(?:0[1-9]|1[0-6])$/.test(records.fc_active))throw Error('Sección de recuperación inválida.');
+ if(!isRecord(restored))throw Error('El respaldo no contiene un borrador válido.');
+ if(records.fc_active&&!sectionPattern.test(records.fc_active))throw Error('Sección de recuperación inválida.');
+ const original=projectSnapshot(id);
  if(hasLocalProject(id)){
-   const existing=Object.fromEntries(Object.keys(records).map(k=>[k,rawGet(ns(id,k))]));
-   const count=Array.from({length:storage.length},(_,i)=>key.call(storage,i))
-     .filter(k=>k?.startsWith(prefix+id+':')&&projectRecords.has(k.slice((prefix+id+':').length))).length;
-   if(count!==Object.keys(records).length||!sameSnapshot(existing,records))throw Error('Conflicto de versiones. El borrador local y la copia remota se conservaron.');
-   return;
+   if(sameSnapshot(original,records))return {changed:false};
+   if(!allowReplace)throw Error('Conflicto de versiones. El borrador local y la copia remota se conservaron.');
+   const backupId=archiveLocalProject(id);
+   try{
+     for(const k of projectKeys(id))rawRemove(ns(id,k));
+     for(const [k,v] of Object.entries(records))if(k!==draftKey)rawSet(ns(id,k),v);
+     rawSet(ns(id,draftKey),records[draftKey]);
+     if(!sameSnapshot(projectSnapshot(id),records))throw Error('La verificación local falló.');
+   }catch(error){
+     try{
+       for(const k of projectKeys(id))rawRemove(ns(id,k));
+       for(const [k,v] of Object.entries(original))if(k!==draftKey)rawSet(ns(id,k),v);
+       if(original[draftKey]!==undefined)rawSet(ns(id,draftKey),original[draftKey]);
+     }catch{}
+     throw Error('La recuperación no se completó. Conserva el respaldo local y vuelve a intentarlo.');
+   }
+   const list=parse(rawGet(registryKey),[]);
+   const item=list.find(p=>p.id===id);
+   if(item){
+     item.title=String(restored.S01?.nombre_del_proyecto||'Proyecto recuperado');
+     item.sections=sectionCount(restored);item.updatedAt=new Date().toISOString();
+     rawSet(registryKey,JSON.stringify(list));
+   }
+   return {changed:true,backupId};
  }
- // Publish the draft last. A failed copy cannot be mistaken for a restorable draft.
  for(const [k,v] of Object.entries(records))if(k!==draftKey)rawSet(ns(id,k),v);
  rawSet(ns(id,draftKey),records[draftKey]);
  const list=parse(rawGet(registryKey),[]);
  if(!list.some(p=>p.id===id))rawSet(registryKey,JSON.stringify([...list,{
    id,title:String(restored.S01?.nombre_del_proyecto||'Proyecto recuperado'),sections:sectionCount(restored)
  }]));
+ return {changed:true,created:true};
 };
 const exportBackup=()=>{
  flush();
@@ -383,6 +431,12 @@ function mount(){
      }
      if(response.error)throw Error('Sincronización pendiente. El borrador local se conservó.');
      rawSet(revisionKey(current),response.data.revision);
+     const checked=await table.select('revision,records').eq('id',current).maybeSingle();
+     if(ownerChanging||!window.fcIsolatedProjectCloud?.())return;
+     if(checked.error||!checked.data||checked.data.revision!==revision
+        ||!isRecord(checked.data.records)||!sameSnapshot(records,checked.data.records)){
+       throw Error('Guardado enviado, pero su integridad no pudo verificarse. Conserva el respaldo local.');
+     }
      syncStatus.textContent=sameSnapshot(records,snapshot())?'Guardado en nube':'Cambios locales pendientes de sincronizar';
      await window.fcH01RefreshCloud();
    });
@@ -392,7 +446,7 @@ function mount(){
      const id=cloud.value;
      flush();
      if(historicalIds.has(id)){
-       const {data:project,error}=await window.fcIsolatedProjectCloud('projects').select('id,title').eq('id',id).maybeSingle();
+       const {data:project,error}=await window.fcIsolatedProjectCloud('projects').select('id,title,updated_at').eq('id',id).maybeSingle();
        if(error||!project)throw Error('No se pudo recuperar el proyecto histórico.');
        const [sections,evidence]=await Promise.all([
          fetchPages(()=>window.fcIsolatedProjectCloud('sections').select('code,data').eq('project_id',id).order('code')),
@@ -401,13 +455,31 @@ function mount(){
        if(ownerChanging||!window.fcIsolatedProjectCloud?.())return;
        const restored=Object.fromEntries(sections.map(row=>[row.code,row.data]));
        if(!restored.S01?.nombre_del_proyecto)restored.S01={...restored.S01,nombre_del_proyecto:project.title};
-       restoreSnapshot(id,{[draftKey]:JSON.stringify(restored),fc_active:'S01','vt-staging-evidence-v1':JSON.stringify(evidence)});
+       const incoming={[draftKey]:JSON.stringify(restored),fc_active:'S01','vt-staging-evidence-v1':JSON.stringify(evidence)};
+       const local=projectSnapshot(id);
+       const changed=hasLocalProject(id)&&!sameSnapshot(local,incoming);
+       if(changed&&!confirm('Hay dos versiones del proyecto. Local: '+sectionCount(parse(local[draftKey],{}))+
+         ' secciones; nube: '+sectionCount(restored)+' secciones (actualizada '+new Date(project.updated_at).toLocaleString('es-CO')+
+         '). ¿Recuperar la nube y conservar una copia local independiente de la versión anterior?'))return;
+       restoreSnapshot(id,incoming,{allowReplace:changed});
      }else{
-       const {data,error}=await table.select('id,revision,records').eq('id',id).maybeSingle();
+       const {data,error}=await table.select('id,revision,records,updated_at').eq('id',id).maybeSingle();
        if(ownerChanging||!window.fcIsolatedProjectCloud?.())return;
        if(error||!data)throw Error('No se pudo recuperar el proyecto. Se conservó el borrador local.');
-       restoreSnapshot(id,data.records);
+       const local=projectSnapshot(id);
+       const changed=hasLocalProject(id)&&!sameSnapshot(local,data.records);
+       if(changed&&!confirm('Hay dos versiones del proyecto. Local: '+sectionCount(parse(local[draftKey],{}))+
+         ' secciones; nube: '+sectionCount(parse(data.records?.[draftKey],{}))+
+         ' secciones (actualizada '+new Date(data.updated_at).toLocaleString('es-CO')+
+         '). ¿Recuperar la nube y conservar una copia local independiente de la versión anterior?'))return;
+       restoreSnapshot(id,data.records,{allowReplace:changed});
        rawSet(revisionKey(id),data.revision);
+     }
+     if(id===current){
+       // The in-memory draft predates restoration; reload without re-saving it.
+       dirty=false;
+       location.reload();
+       return;
      }
      switchTo(id);
      syncStatus.textContent='Guardado en nube';
