@@ -12,13 +12,24 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   if(e.target?.closest?.('#panel'))dirtySections.add(active);
 },true);
+const clickBaselines=new Map();
+function sectionContent(code){
+  if(typeof draft==='undefined')return null;
+  return JSON.stringify(draft[code]||{});
+}
 document.addEventListener('click',e=>{
   const b=e.target?.closest?.('#panel button');
-  if(b&&!b.matches('[data-k], #prev, #next, #mPrev, #mNext'))dirtySections.add(active);
+  if(!b||b.matches('[data-k], #prev, #next, #mPrev, #mNext'))return;
+  if(!clickBaselines.has(active))clickBaselines.set(active,sectionContent(active));
 },true);
 
 async function persistCurrent(){
   // No capturar ni persistir el DOM si el usuario no cambió esta sección.
+  if(clickBaselines.has(active)){
+    const before=clickBaselines.get(active),after=sectionContent(active);
+    if(before===null||after===null||before!==after)dirtySections.add(active);
+    clickBaselines.delete(active);
+  }
   if(!dirtySections.has(active))return true;
   try{
     if(typeof saveLocal==='function')saveLocal();
@@ -36,6 +47,10 @@ async function persistCurrent(){
   }
 }
 
+function treeSignature(s){return JSON.stringify((s.nodes||[]).filter(n=>n.zone&&n.zone!=='outside').map(n=>[n.id,n.text,n.zone,n.parentId||null,!!n.reviewed,!!n.stale,n.justification||'']))}
+function confirmationReady(s){const ns=(s.nodes||[]).filter(n=>n.zone&&n.zone!=='outside');return ns.filter(n=>n.zone==='central').length===1&&ns.some(n=>n.zone==='direct_cause')&&ns.every(n=>n.reviewed&&!n.stale&&(!['indirect_cause','indirect_effect'].includes(n.zone)||ns.some(p=>p.id===n.parentId&&p.zone===n.zone.replace('indirect','direct'))))}
+function confirmTreeTransition(s,ask,persist){if(!confirmationReady(s))return false;const sig=treeSignature(s);if(s.confirmedSignature===sig)return true;if(!ask())return false;s.confirmedSignature=sig;s.confirmedAt=new Date().toISOString();persist(s);return true}
+
 async function navigateTo(code,{scroll=true}={}){
   if(navigating||typeof order==='undefined'||!order.includes(code))return false;
   if(code===active)return true;
@@ -43,6 +58,7 @@ async function navigateTo(code,{scroll=true}={}){
   try{
     // Un error de sincronización debe conservar la sección activa y su estado pendiente.
     if(!(await persistCurrent()))return false;
+    if(['S08','S09'].includes(code)&&!confirmTreeTransition(treeState(),()=>confirm('¿Confirmas explícitamente la estructura completa del árbol de problemas?'),s=>{draft.S07=draft.S07||{};draft.S07.tree_state=s;localStorage.setItem('formulador-cultural-problem-tree-v1',JSON.stringify(s));localStorage.setItem(storeKey,JSON.stringify(draft))})){alert('Confirma el árbol de problemas en S07 antes de continuar.');return false;}
     active=code;
     if(typeof render==='function')render();
     if(scroll)q('#panel')?.scrollIntoView({behavior:'smooth',block:'start'});

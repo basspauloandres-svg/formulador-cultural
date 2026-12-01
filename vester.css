@@ -14,3 +14,13 @@
 .vester-matrix th,.vester-matrix td{border-color:#dfe8e3}.vester-matrix thead th{background:#eef7f2;color:#214e3b}
 .quadrant.active{background:#fff6dc}.quadrant.passive{background:#eef5ff}.quadrant.indifferent{background:#f2f4f5}.quadrant.critical{background:#fff0f0}
 .result-note,.quadrant-help,.to-s07{border-color:#dbe6df;background:#fbfdfc;border-radius:13px}
+
+/* S06: accessible comparison controls in dark workspace */
+body.workspace-preview:not(.vt-welcome-open) #vesterWizard .vester-core-question {background:#193b46;color:#fff;border-color:#52737c}
+body.workspace-preview:not(.vt-welcome-open) #vesterWizard .score-grid .score-btn {background:#193b46;color:#fff;border:2px solid #52737c;transition:background-color .15s,border-color .15s}
+body.workspace-preview:not(.vt-welcome-open) #vesterWizard .score-grid .score-btn span {color:inherit;font-size:.95rem;font-weight:600}
+body.workspace-preview:not(.vt-welcome-open) #vesterWizard .score-grid .score-btn:hover {border-color:#4edac5;background:#254e59}
+body.workspace-preview:not(.vt-welcome-open) #vesterWizard .score-grid .score-btn.selected {background:#4edac5;color:#092d30;border-color:#4edac5;box-shadow:inset 0 0 0 2px #092d30}
+body.workspace-preview:not(.vt-welcome-open) #vesterWizard .score-grid .score-btn:focus-visible {outline:3px solid #fff;outline-offset:3px}
+body.workspace-preview:not(.vt-welcome-open) #vesterWizard .comparison-cards article small {display:block;margin-bottom:.35rem;color:#bed4da}
+@media(prefers-reduced-motion:reduce){body.workspace-preview:not(.vt-welcome-open) #vesterWizard .score-grid .score-btn{transition:none}}
