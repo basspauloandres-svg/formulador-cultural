@@ -7,7 +7,23 @@ function rawS05Signature(){const raw=typeof draft!=='undefined'?draft?.S05?.situ
 function cvState(){try{return (typeof draft!=='undefined'&&draft?.S06?.causal_validation)||JSON.parse(localStorage.getItem(CV_KEY)||'{}')}catch{return {}}}
 function treeState(){try{return (typeof draft!=='undefined'&&draft?.S07?.tree_state)||JSON.parse(localStorage.getItem(TREE_KEY)||'{}')}catch{return {}}}
 function saveTree(s){s.updatedAt=new Date().toISOString();localStorage.setItem(TREE_KEY,JSON.stringify(s));if(typeof draft!=='undefined'){draft.S07=draft.S07||{};draft.S07.tree_state=s;try{localStorage.setItem(storeKey,JSON.stringify(draft))}catch{}}}
-function sync(){const cv=cvState(),vars=(cv.variables||[]).filter(x=>x.status==='confirmed'&&String(x.text||'').trim());if(vars.length<2)return false;const s={nodes:[],phase:'intro',sourceSignature:'',reviewed:{},...treeState()},existing=s.nodes||[],byId=new Map(existing.map(n=>[n.id,n])),byText=new Map(existing.map(n=>[norm(n.text),n])),confirmedIds=new Set();const next=[];for(const v of vars){let n=byId.get(v.id)||byText.get(norm(v.sourceText))||byText.get(norm(v.text));if(n){n={...n,id:v.id,text:v.text,stale:false,origin:n.origin==='manual'?'manual':'S06_VALIDATION',causalRole:v.role||'unclassified',causalNote:v.note||''}}else n={id:v.id,text:v.text,zone:'outside',justification:'',parentId:null,reviewed:false,origin:'S06_VALIDATION',stale:false,causalRole:v.role||'unclassified',causalNote:v.note||''};confirmedIds.add(v.id);next.push(n)}for(const n of existing){if(confirmedIds.has(n.id)||n.origin==='manual')continue;if(n.origin==='S05'||n.origin==='S06_VALIDATION'){next.push({...n,zone:'outside',stale:true,reviewed:false})}else next.push(n)}s.nodes=next;s.sourceSignature=rawS05Signature();s.causalValidationSignature=cv.sourceSignature||'';saveTree(s);return true}
+function propose(nodes,pairs){
+ const eligible=nodes.filter(n=>!n.stale),ids=new Set(eligible.map(n=>n.id));
+ const existing=eligible.filter(n=>n.zone==='central');
+ const candidates=eligible.filter(n=>n.causalRole==='possible_central');
+ const c=existing.length===1?existing[0]:existing.length===0&&candidates.length===1?candidates[0]:null;
+ if(!c||(!existing.length&&(c.reviewed||c.zone!=='outside')))return nodes;
+ const edges=pairs.filter(p=>ids.has(p.aId)&&ids.has(p.bId)&&p.aId!==p.bId).flatMap(p=>p.decision==='a_to_b'?[[p.aId,p.bId]]:p.decision==='b_to_a'?[[p.bId,p.aId]]:[]);
+ const has=(a,b)=>edges.some(e=>e[0]===a&&e[1]===b);
+ return nodes.map(n=>{
+  if(n.reviewed||n.stale||n.origin!=='S06_VALIDATION'||n.zone!=='outside')return n;
+  if(n.id===c.id)return {...n,zone:'central',parentId:null,reviewed:false};
+  const before=has(n.id,c.id),after=has(c.id,n.id);
+  if(before===after)return n;
+  return {...n,zone:before?'direct_cause':'direct_effect',parentId:c.id,reviewed:false};
+ });
+}
+function sync(){const cv=cvState(),vars=(cv.variables||[]).filter(x=>x.status==='confirmed'&&String(x.text||'').trim());if(vars.length<2)return false;const s={nodes:[],phase:'intro',sourceSignature:'',reviewed:{},...treeState()},existing=s.nodes||[],byId=new Map(existing.map(n=>[n.id,n])),byText=new Map(existing.map(n=>[norm(n.text),n])),confirmedIds=new Set();const next=[];for(const v of vars){let n=byId.get(v.id)||byText.get(norm(v.sourceText))||byText.get(norm(v.text));if(n){n={...n,id:v.id,text:v.text,stale:false,origin:n.origin==='manual'?'manual':'S06_VALIDATION',causalRole:v.role||'unclassified',causalNote:v.note||''}}else n={id:v.id,text:v.text,zone:'outside',justification:'',parentId:null,reviewed:false,origin:'S06_VALIDATION',stale:false,causalRole:v.role||'unclassified',causalNote:v.note||''};confirmedIds.add(v.id);next.push(n)}for(const n of existing){if(confirmedIds.has(n.id)||n.origin==='manual')continue;if(n.origin==='S05'||n.origin==='S06_VALIDATION'){next.push({...n,zone:'outside',stale:true,reviewed:false})}else next.push(n)}s.nodes=propose(next,cv.pairs||[]);s.sourceSignature=rawS05Signature();s.causalValidationSignature=cv.sourceSignature||'';saveTree(s);return true}
 function decisionText(p){if(p.decision==='a_to_b')return `${p.aText} → ${p.bText}`;if(p.decision==='b_to_a')return `${p.bText} → ${p.aText}`;if(p.decision==='indirect')return `${p.aText} ↔ ${p.bText}: relación indirecta o mediada`;if(p.decision==='association')return `${p.aText} ↔ ${p.bText}: asociación sin causalidad suficiente`;if(p.decision==='none')return `${p.aText} ↔ ${p.bText}: descartada para el árbol`;return ''}
 function mountSummary(){
  const wizard=document.querySelector('#treeWizard');if(!wizard||wizard.querySelector('#causalBridgeSummary'))return;
