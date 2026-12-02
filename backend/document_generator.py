@@ -12,6 +12,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 import matplotlib.pyplot as plt
 plt.style.use("grayscale")
+plt.rcParams.update({"font.family": "serif", "font.serif": ["Times New Roman", "Liberation Serif", "DejaVu Serif"], "font.size": 10})
 from matplotlib.patches import FancyBboxPatch
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -648,6 +649,7 @@ def _budget_figure(budget: list[dict[str, Any]], target: Path) -> Path | None:
     ax.invert_yaxis()
     ax.set_title("Distribución del presupuesto por actividad")
     ax.set_xlabel("Valor")
+    ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:,.0f}".replace(",", ".")))
     ax.grid(axis="x", alpha=.15)
     fig.tight_layout()
     return _save_figure(fig, target)
@@ -669,7 +671,9 @@ def _docx_add_figure(
     p.paragraph_format.space_before = Pt(8)
     p.paragraph_format.space_after = Pt(10)
     p.paragraph_format.keep_together = True
-    p.add_run().add_picture(str(path), width=Inches(width_inches))
+    sec = doc.sections[-1]
+    available = (sec.page_width - sec.left_margin - sec.right_margin) / 914400
+    p.add_run().add_picture(str(path), width=Inches(min(width_inches, available)))
     p.add_run().add_break()
     cap = p.add_run(caption)
     cap.italic = True
