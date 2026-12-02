@@ -74,6 +74,7 @@ function ensureS10(){
  }
  return s
 }
+function genericActivity(text){return !String(text||'').trim()||/^implementar acciones orientadas a(?:l| el) resultado esperado\.?$/i.test(String(text).trim())}
 function activitySources(){const alt=selectedAlternative();if(!alt)return [];const allowed=new Set(alt.sourceIds||[]),rs=window.fcGetResults?.()||confirmedResults();return confirmedMeans().filter(o=>allowed.has(o.id)).map(o=>{const r=rs.find(v=>v.objectiveId===o.id&&!v.requiresReview);return {...r,id:r?.id||'R-OBJ-'+o.id,objectiveId:o.id,objectiveText:o.text,text:r?.confirmed?r.text:'',confirmed:!!r?.confirmed}})}
 function activityProposals(){
  const alt=selectedAlternative();if(!alt)return[];
@@ -82,7 +83,7 @@ function activityProposals(){
  for(const r of res){
    const obj=(objectives().items||[]).find(o=>o.id===r.objectiveId)||{};
    const base={objectiveId:r.objectiveId,objectiveText:r.objectiveText||'',causeId:obj.id||r.objectiveId,resultId:r.id,resultText:r.text,status:'propuesta',source:'sistema',provenance:r.confirmed?'resultado_confirmado':'objetivo_confirmado',note:'',context:{objectiveText:r.objectiveText||'',resultText:r.text||''}};
-   const proposals=r.confirmed&&window.fcWriting?.activityProposals?window.fcWriting.activityProposals(r.text,r.objectiveText):[''];
+   const proposals=[''];
    proposals.forEach((text,i)=>out.push({...base,id:`ACT-${r.id}-${i+1}`,activityId:`ACT-${r.id}-${i+1}`,text,confirmed:false,updatedAt:null}))
  }
  return out
@@ -275,11 +276,11 @@ function bindS10(s){
 function renderS11({addedActivityId}={}){
  const host=$('#fields');if(!host)return;const s=ensureS11(),xs=s.items||[];cursors.S11=Math.min(cursors.S11,Math.max(0,xs.length-1));const x=xs[cursors.S11],ctx=x?activityContext(x):null,help=x?activityHelp(x,s):null,suff=x?activitySufficiencyFor(x,s):null,writingReview=x&&window.fcWriting?.activityWritingReview?window.fcWriting.activityWritingReview(x.text):{ok:true,issues:[]},focusedResult=focusedResultId?confirmedResults().find(r=>r.id===focusedResultId):null,focusedHasActivity=focusedResult?xs.some(a=>a.resultId===focusedResult.id):false;
  host.innerHTML=`<section id="completionS11" class="completion-wrap didactic-flow">
- <div class="didactic-intro"><strong>Objetivos específicos y actividades</strong><p>Un objetivo específico expresa un propósito del proyecto. Una actividad es una acción concreta para generar un bien o servicio que contribuya a ese propósito. Referentes: DNP, MGA (2023); CEPAL, marco lógico (2005).</p><div class="writing-source"><strong>Objetivos específicos de la alternativa seleccionada</strong>${activitySources().map((o,i)=>`<p><b>OE ${i+1}.</b> ${esc(o.objectiveText)}</p><div class="activity-suggestion-pills">${xs.filter(a=>a.objectiveId===o.objectiveId).map((a,j)=>`<button type="button" data-act-jump="${esc(a.id)}">${a.confirmed?'✓ ':''}${i+1}.${j+1} ${esc(a.text||'Redactar actividad')}</button>`).join('')}</div>`).join('')}</div><p>Trabajaremos desde los objetivos específicos aprobados. Puedes escribir con tus propias palabras y el sistema te ayudará a convertir la idea en una actividad técnicamente formulada.</p></div>
+ <div class="didactic-intro"><strong>Objetivos específicos y actividades</strong><p>Un objetivo específico expresa un propósito del proyecto. Una actividad es una acción concreta para generar un bien o servicio que contribuya a ese propósito. Referentes: DNP, MGA (2023); CEPAL, marco lógico (2005).</p><div class="writing-source"><strong>Objetivos específicos de la alternativa seleccionada</strong>${activitySources().map((o,i)=>`<p><b>OE ${i+1}.</b> ${esc(o.objectiveText)}</p><div class="activity-suggestion-pills">${xs.filter(a=>a.objectiveId===o.objectiveId).map((a,j)=>`<button type="button" data-act-jump="${esc(a.id)}">${a.confirmed?'✓ ':''}${i+1}.${j+1} ${esc(genericActivity(a.text)?'Actividad pendiente de formular':a.text)}</button>`).join('')}</div>`).join('')}</div><p>Trabajaremos desde los objetivos específicos aprobados. Puedes escribir con tus propias palabras y el sistema te ayudará a convertir la idea en una actividad técnicamente formulada.</p></div>
  ${focusedResult?`<div class="s16-focus-banner"><strong>Corrección solicitada desde S16</strong><p>Resultado pendiente: ${esc(focusedResult.text)}</p>${focusedHasActivity?'<span>Ya existe una actividad vinculada. Revísala en esta pantalla.</span>':'<button type="button" id="focusCreateActivity">Crear actividad para este resultado</button>'}</div>`:''}
  ${x?`<div class="didactic-progress">Actividad ${cursors.S11+1} de ${xs.length}</div>
  <article class="didactic-card activity-assistant-card">
-  <p role="status" id="s11AddStatus"></p>
+  <p role="status" id="s11AddStatus"></p><button type="button" id="generatePendingActivities">Generar propuestas pendientes con IA</button><p role="status" id="pendingActivityStatus"></p>
   <details class="trace-context" open><summary>Viene de</summary><div class="trace-context-grid"><p><b>Problema central</b><span>${esc(ctx.problem)}</span></p><p><b>Causa directa</b><span>${esc(ctx.cause)}</span></p><p><b>Objetivo específico</b><span>${esc(ctx.objective)}</span></p><p><b>Resultado esperado</b><span>${esc(ctx.result)}</span></p></div></details>
   ${activityLinkerHtml(x)}
   <div class="didactic-question">¿Qué acciones permiten alcanzar este objetivo?</div>
@@ -287,7 +288,7 @@ function renderS11({addedActivityId}={}){
   <label class="didactic-main-label">Tu idea<textarea data-act-plain="${x.id}" placeholder="Ejemplo: Se necesitan 6 talleres de trombón.">${esc(x.plainText||'')}</textarea></label>
   <div class="activity-ai-actions"><button type="button" data-act-help="${x.id}">Ver ejemplos y preguntas de ayuda</button><button type="button" data-act-convert="${x.id}" ${x.plainText?.trim()?'':'disabled'}>Preparar mi actividad</button></div>
   <p class="assistant-lead">Esta opción redacta la actividad abierta. Para crear otra, usa «Añadir otra actividad para este objetivo».</p>
-  ${window.FC_LOCAL_PROJECTS?`<div class="indicator-field-guide"><strong>Asistencia contextual</strong><p>La IA propone una acción a partir del objetivo específico y, si existe, de tu idea o resultado complementario. La propuesta es editable y requiere tu aprobación.</p><button type="button" data-act-ai="${esc(x.id)}">Proponer actividad con IA</button><div role="status" data-act-ai-status="${esc(x.id)}"></div></div>`:''}
+  ${window.FC_LOCAL_PROJECTS?`<div class="indicator-field-guide" style="color:inherit"><strong style="color:inherit">Asistencia contextual</strong><p>La IA propone una acción a partir del objetivo específico y, si existe, de tu idea o resultado complementario. La propuesta es editable y requiere tu aprobación.</p><button type="button" data-act-ai="${esc(x.id)}">Proponer actividad con IA</button><div style="color:#e2f3f5" role="status" data-act-ai-status="${esc(x.id)}"></div></div>`:''}
   <div class="writing-help-panel ${x.showActivityHelp?'':'hidden'}" data-act-help-panel="${x.id}">
     <strong>Ayuda basada en este proyecto</strong>
     <div class="writing-source">
@@ -320,6 +321,31 @@ function renderS11({addedActivityId}={}){
  }
 }
 function bindS11(s){
+ const batch=$('#generatePendingActivities');
+ if(batch)batch.onclick=async()=>{
+ const status=$('#pendingActivityStatus'),project=window.fcLocalProjectId?.(),snapshot=JSON.stringify(read('S11'));
+ const valid=new Set(activitySources().map(o=>o.objectiveId));
+ const pending=s.items.filter(x=>!x.confirmed&&!x.requiresReview&&valid.has(x.objectiveId)&&genericActivity(x.text)&&!String(x.plainText||'').trim());
+ if(!pending.length){status.textContent='No hay actividades genéricas pendientes.';return}
+ batch.disabled=true;const proposals=[];
+ try{
+ const {data}=await sb.auth.getSession();if(!data?.session?.access_token)throw Error('Inicia sesión.');
+ for(const x of pending){
+ if(active!=='S11'||window.fcLocalProjectId?.()!==project||JSON.stringify(read('S11'))!==snapshot||!batch.isConnected)throw Error('El proyecto cambió. No se modificaron tus registros.');
+ status.textContent='Generando '+(proposals.length+1)+' de '+pending.length+'…';
+ const ctx=activityProjectContext(x,s);
+ const existing=[...s.items.filter(a=>a.objectiveId===x.objectiveId&&!genericActivity(a.text)).map(a=>a.text),...proposals.filter(a=>a.objectiveId===x.objectiveId).map(a=>a.text)];
+ const response=await fetch('/assistant/s11/activity',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({objective:String(ctx.objective).slice(0,600),result:String(ctx.result).slice(0,600),idea:'',existing:existing.slice(0,12).map(v=>String(v).slice(0,800))})});
+ const result=await response.json();if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'Asistencia no disponible.');
+ if(genericActivity(result.activity)||existing.some(v=>v.trim().toLowerCase()===result.activity.trim().toLowerCase()))throw Error('La propuesta fue genérica o repetida.');
+ proposals.push({id:x.id,objectiveId:x.objectiveId,text:result.activity});
+ }
+ if(active!=='S11'||window.fcLocalProjectId?.()!==project||JSON.stringify(read('S11'))!==snapshot||!batch.isConnected)throw Error('El proyecto cambió.');
+ for(const p of proposals){const x=s.items.find(a=>a.id===p.id);x.text=p.text;x.confirmed=false;x.source='propuesta_modelo';x.provenance='MODEL_PROPOSAL_UNVERIFIED';x.context=activityStoredContext(x,s);x.updatedAt=new Date().toISOString()}
+ write('S11',s);renderS11();const done=$('#pendingActivityStatus');if(done)done.textContent=proposals.length+' propuestas generadas. Revisa y aprueba cada una.';
+ }catch(e){status.textContent=e.message+' Se conservaron los registros anteriores.'}finally{batch.disabled=false}
+ };
+
  document.querySelectorAll("[data-act-jump]").forEach(b=>b.onclick=()=>{const i=s.items.findIndex(a=>a.id===b.dataset.actJump);if(i>=0){cursors.S11=i;renderS11()}});
  document.querySelectorAll('[data-act-ai]').forEach(b=>b.onclick=async()=>{
   const id=b.dataset.actAi,x=s.items.find(i=>i.id===id);
