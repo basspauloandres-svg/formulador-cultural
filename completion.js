@@ -90,14 +90,14 @@ function activityProposals(){
 }
 function ensureS11(){
  let s=read('S11'),alt=selectedAlternative(),res=activitySources();
- const sig=alt?`s11-objective-v3|${alt.id}:${(alt.sourceIds||[]).join(',')}|${res.map(r=>r.id+':'+r.objectiveText+':'+r.text).join('|')}`:'';
+ const sig=alt?`s11-objective-v4|${alt.id}:${(alt.sourceIds||[]).join(',')}|${res.map(r=>r.id+':'+r.objectiveText+':'+r.text).join('|')}`:'';
  // Dependencias vacías o pendientes requieren revisión explícita, no reconciliación destructiva.
  if((!alt||!res.length)&&Array.isArray(s.items)&&s.items.length)return s;
  if(!s.items||s.sourceSignature!==sig){
    const old=s.items||[],validResultIds=new Set(res.map(r=>r.id)),items=[];
    for(const r of res){
      const obj=(objectives().items||[]).find(o=>o.id===r.objectiveId)||{};
-     const existing=old.filter(x=>x.resultId===r.id||(!x.resultId&&x.objectiveId===r.objectiveId));
+     const existing=old.filter(x=>x.objectiveId===r.objectiveId||(!x.objectiveId&&x.resultId===r.id));
      if(existing.length){
        const freshForResult=activityProposals().filter(x=>x.resultId===r.id);
        for(let i=0;i<existing.length;i++){
@@ -105,12 +105,13 @@ function ensureS11(){
          const synthesized=generatedSource&&needsSynthesis?window.fcWriting?.activitySynthesisFromResult?.(r.text):'';
          const replacement=x.confirmed?x.text:(placeholder&&fresh?.text?fresh.text:(synthesized||x.text));
          const repaired=String(replacement||'')!==String(x.text||'');
-         items.push({...x,id:x.id||x.activityId,activityId:x.activityId||x.id,objectiveId:r.objectiveId,objectiveText:r.objectiveText||x.objectiveText||'',causeId:x.causeId||obj.id||r.objectiveId,resultId:r.id,resultText:r.text,text:replacement,confirmed:placeholder?false:!!x.confirmed,source:repaired?'propuesta_sistema':(x.source||'histórico'),provenance:repaired?'sintesis_actividad_heredada':(x.provenance||'compatibilidad'),updatedAt:repaired?new Date().toISOString():(x.updatedAt||null)})
+         const restored=x.reviewReason==='resultado_no_disponible'&&x.objectiveId===r.objectiveId&&x.objectiveText===r.objectiveText; const changed=!!x.objectiveText&&x.objectiveText!==r.objectiveText;
+         items.push({...x,...(restored?{requiresReview:false,reviewReason:''}:{}),...(changed?{requiresReview:true,reviewReason:'objetivo_modificado'}:{}),id:x.id||x.activityId,activityId:x.activityId||x.id,objectiveId:r.objectiveId,objectiveText:r.objectiveText||x.objectiveText||'',causeId:x.causeId||obj.id||r.objectiveId,resultId:r.id,resultText:r.text,text:replacement,confirmed:placeholder?false:!!x.confirmed,source:repaired?'propuesta_sistema':(x.source||'histórico'),provenance:repaired?'sintesis_actividad_heredada':(x.provenance||'compatibilidad'),updatedAt:repaired?new Date().toISOString():(x.updatedAt||null)})
        }
      }else items.push(...activityProposals().filter(x=>x.resultId===r.id))
    }
    for(const x of old){
-     if(!items.some(y=>y.id===x.id)&&x.resultId&&!validResultIds.has(x.resultId))items.push({...x,requiresReview:true,reviewReason:'resultado_no_disponible'});
+     if(!items.some(y=>y.id===x.id)&&(x.objectiveId||x.resultId))items.push({...x,requiresReview:true,reviewReason:'objetivo_no_disponible'});
      if(x.status==='risk_response'&&x.resultId&&validResultIds.has(x.resultId)&&!items.some(y=>y.id===x.id))items.push({...x,activityId:x.activityId||x.id})
      else if(!x.resultId&&!x.objectiveId&&!items.some(y=>y.id===x.id))items.push({...x,activityId:x.activityId||x.id,status:x.status||'manual_sin_vinculo',confirmed:false})
    }
