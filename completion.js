@@ -74,21 +74,22 @@ function ensureS10(){
  }
  return s
 }
+function activitySources(){const alt=selectedAlternative();if(!alt)return [];const allowed=new Set(alt.sourceIds||[]),rs=window.fcGetResults?.()||confirmedResults();return confirmedMeans().filter(o=>allowed.has(o.id)).map(o=>{const r=rs.find(v=>v.objectiveId===o.id&&!v.requiresReview);return {...r,id:r?.id||'R-OBJ-'+o.id,objectiveId:o.id,objectiveText:o.text,text:r?.confirmed?r.text:'',confirmed:!!r?.confirmed}})}
 function activityProposals(){
  const alt=selectedAlternative();if(!alt)return[];
- const allowed=new Set(alt.sourceIds||[]),res=confirmedResults().filter(r=>allowed.has(r.objectiveId));
+ const res=activitySources();
  let out=[];
  for(const r of res){
    const obj=(objectives().items||[]).find(o=>o.id===r.objectiveId)||{};
-   const base={objectiveId:r.objectiveId,objectiveText:r.objectiveText||'',causeId:obj.id||r.objectiveId,resultId:r.id,resultText:r.text,status:'propuesta',source:'sistema',provenance:'resultado_confirmado',note:'',context:{objectiveText:r.objectiveText||'',resultText:r.text||''}};
-   const proposals=window.fcWriting?.activityProposals?window.fcWriting.activityProposals(r.text,r.objectiveText):['[POR REVISAR] Definir una actividad concreta para: '+r.text];
+   const base={objectiveId:r.objectiveId,objectiveText:r.objectiveText||'',causeId:obj.id||r.objectiveId,resultId:r.id,resultText:r.text,status:'propuesta',source:'sistema',provenance:r.confirmed?'resultado_confirmado':'objetivo_confirmado',note:'',context:{objectiveText:r.objectiveText||'',resultText:r.text||''}};
+   const proposals=r.confirmed&&window.fcWriting?.activityProposals?window.fcWriting.activityProposals(r.text,r.objectiveText):[''];
    proposals.forEach((text,i)=>out.push({...base,id:`ACT-${r.id}-${i+1}`,activityId:`ACT-${r.id}-${i+1}`,text,confirmed:false,updatedAt:null}))
  }
  return out
 }
 function ensureS11(){
- let s=read('S11'),alt=selectedAlternative(),res=confirmedResults().filter(r=>alt?.sourceIds?.includes(r.objectiveId));
- const sig=alt?`s11-migration-v2|${alt.id}:${(alt.sourceIds||[]).join(',')}|${res.map(r=>r.id+':'+r.text).join('|')}`:'';
+ let s=read('S11'),alt=selectedAlternative(),res=activitySources();
+ const sig=alt?`s11-objective-v3|${alt.id}:${(alt.sourceIds||[]).join(',')}|${res.map(r=>r.id+':'+r.objectiveText+':'+r.text).join('|')}`:'';
  // Dependencias vacías o pendientes requieren revisión explícita, no reconciliación destructiva.
  if((!alt||!res.length)&&Array.isArray(s.items)&&s.items.length)return s;
  if(!s.items||s.sourceSignature!==sig){
@@ -148,7 +149,7 @@ function activitySufficiencyFor(x,s){
 }
 function activityLinkOptions(){
  const alt=selectedAlternative(),allowed=new Set(alt?.sourceIds||[]);
- return confirmedResults().filter(r=>!alt||allowed.has(r.objectiveId)).map(r=>{
+ return activitySources().map(r=>{
    const obj=(objectives().items||[]).find(o=>o.id===r.objectiveId)||{};
    return {resultId:r.id,resultText:r.text,objectiveId:r.objectiveId||obj.id||'',objectiveText:r.objectiveText||obj.text||'',causeId:obj.id||r.objectiveId||''}
  }).filter(x=>x.resultId&&x.objectiveId)
@@ -274,18 +275,18 @@ function bindS10(s){
 function renderS11({addedActivityId}={}){
  const host=$('#fields');if(!host)return;const s=ensureS11(),xs=s.items||[];cursors.S11=Math.min(cursors.S11,Math.max(0,xs.length-1));const x=xs[cursors.S11],ctx=x?activityContext(x):null,help=x?activityHelp(x,s):null,suff=x?activitySufficiencyFor(x,s):null,writingReview=x&&window.fcWriting?.activityWritingReview?window.fcWriting.activityWritingReview(x.text):{ok:true,issues:[]},focusedResult=focusedResultId?confirmedResults().find(r=>r.id===focusedResultId):null,focusedHasActivity=focusedResult?xs.some(a=>a.resultId===focusedResult.id):false;
  host.innerHTML=`<section id="completionS11" class="completion-wrap didactic-flow">
- <div class="didactic-intro"><strong>Construir las actividades desde el objetivo</strong><p>Trabajaremos un resultado por vez. Puedes escribir con tus propias palabras y el sistema te ayudará a convertir la idea en una actividad técnicamente formulada.</p></div>
+ <div class="didactic-intro"><strong>Construir las actividades desde el objetivo</strong><p>Trabajaremos desde los objetivos específicos aprobados. Puedes escribir con tus propias palabras y el sistema te ayudará a convertir la idea en una actividad técnicamente formulada.</p></div>
  ${focusedResult?`<div class="s16-focus-banner"><strong>Corrección solicitada desde S16</strong><p>Resultado pendiente: ${esc(focusedResult.text)}</p>${focusedHasActivity?'<span>Ya existe una actividad vinculada. Revísala en esta pantalla.</span>':'<button type="button" id="focusCreateActivity">Crear actividad para este resultado</button>'}</div>`:''}
  ${x?`<div class="didactic-progress">Actividad ${cursors.S11+1} de ${xs.length}</div>
  <article class="didactic-card activity-assistant-card">
   <p role="status" id="s11AddStatus"></p>
   <details class="trace-context" open><summary>Viene de</summary><div class="trace-context-grid"><p><b>Problema central</b><span>${esc(ctx.problem)}</span></p><p><b>Causa directa</b><span>${esc(ctx.cause)}</span></p><p><b>Objetivo específico</b><span>${esc(ctx.objective)}</span></p><p><b>Resultado esperado</b><span>${esc(ctx.result)}</span></p></div></details>
   ${activityLinkerHtml(x)}
-  <div class="didactic-question">¿Qué debe ocurrir para lograr este resultado?</div>
+  <div class="didactic-question">¿Qué acciones permiten alcanzar este objetivo?</div>
   <p class="assistant-lead">Una actividad es una acción concreta que puedes realizar. Piensa primero qué harás para producir el resultado. Ejemplo: realizar seis talleres de trombón. Escribe solo lo que ya has decidido; las fechas y costos se completan después.</p>
   <label class="didactic-main-label">Tu idea<textarea data-act-plain="${x.id}" placeholder="Ejemplo: Se necesitan 6 talleres de trombón.">${esc(x.plainText||'')}</textarea></label>
   <div class="activity-ai-actions"><button type="button" data-act-help="${x.id}">Ver ejemplos y preguntas de ayuda</button><button type="button" data-act-convert="${x.id}" ${x.plainText?.trim()?'':'disabled'}>Preparar mi actividad</button></div>
-  <p class="assistant-lead">Esta opción redacta la actividad abierta. Para crear otra, usa «Añadir otra actividad para este resultado».</p>
+  <p class="assistant-lead">Esta opción redacta la actividad abierta. Para crear otra, usa «Añadir otra actividad para este objetivo».</p>
   ${window.FC_LOCAL_PROJECTS?`<div class="indicator-field-guide"><strong>Asistencia contextual</strong><p>La IA puede sugerir una acción a partir de tu resultado, objetivo e idea. La propuesta es editable y requiere tu aprobación.</p><button type="button" data-act-ai="${esc(x.id)}">Proponer actividad con IA</button><div role="status" data-act-ai-status="${esc(x.id)}"></div></div>`:''}
   <div class="writing-help-panel ${x.showActivityHelp?'':'hidden'}" data-act-help-panel="${x.id}">
     <strong>Ayuda basada en este proyecto</strong>
@@ -307,8 +308,8 @@ function renderS11({addedActivityId}={}){
   ${suff&&!suff.ok?`<div class="activity-warning"><strong>Revisa si falta alguna acción</strong>${suff.issues.map(v=>`<p>${esc(v)}</p>`).join('')}</div>`:''}
   <details class="didactic-detail"><summary>Agregar una observación</summary><textarea data-act-note="${x.id}" placeholder="Opcional">${esc(x.note||'')}</textarea></details>
  </article>
- <div class="didactic-nav"><button id="actPrev" ${cursors.S11===0?'disabled':''}>← Anterior</button><button id="actNext" ${cursors.S11>=xs.length-1?'disabled':''}>Siguiente →</button></div>`:'<div class="completion-note"><strong>Faltan resultados aprobados.</strong><p>Confirma primero al menos un resultado derivado de un objetivo específico.</p></div>'}
- <div class="completion-toolbar"><button id="addAct">+ Añadir otra actividad para este resultado</button><button id="goS12" class="primary" ${xs.some(i=>i.confirmed)?'':'disabled'}>Continuar a indicadores</button></div></section>`;
+ <div class="didactic-nav"><button id="actPrev" ${cursors.S11===0?'disabled':''}>← Anterior</button><button id="actNext" ${cursors.S11>=xs.length-1?'disabled':''}>Siguiente →</button></div>`:'<div class="completion-note"><strong>Faltan objetivos específicos vinculados.</strong><p>Confirma los objetivos y selecciona una alternativa en S10.</p></div>'}
+ <div class="completion-toolbar"><button id="addAct">+ Añadir otra actividad para este objetivo</button><button id="goS12" class="primary" ${xs.some(i=>i.confirmed)?'':'disabled'}>Continuar a indicadores</button></div></section>`;
  bindS11(s);
  if(addedActivityId && x?.id===addedActivityId){
   const editor=host.querySelector('[data-act-plain]');
@@ -361,7 +362,7 @@ function bindS11(s){
  document.querySelectorAll('[data-act-suggestion]').forEach(b=>b.onclick=()=>{const [id,idx]=b.dataset.actSuggestion.split(':');const x=s.items.find(i=>i.id===id),h=activityHelp(x,s),v=(h.suggestions||[])[Number(idx)];if(!v)return;x.plainText=v;x.text=window.fcWriting?.activityFromPlainLanguage?window.fcWriting.activityFromPlainLanguage(v,x.resultText,x.objectiveText,participantContext()):v;x.source='propuesta_sistema';x.provenance='respuesta_guiada';x.context=activityStoredContext(x,s);x.confirmed=false;x.showActivityHelp=false;x.updatedAt=new Date().toISOString();write('S11',s);renderS11()});
  document.querySelectorAll('[data-act-convert]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.actConvert);if(!x?.plainText?.trim())return;x.text=window.fcWriting?.activityFromPlainLanguage?window.fcWriting.activityFromPlainLanguage(x.plainText,x.resultText,x.objectiveText,participantContext()):x.plainText.trim();x.source='propuesta_sistema';x.provenance='lenguaje_cotidiano';x.context=activityStoredContext(x,s);x.confirmed=false;x.updatedAt=new Date().toISOString();write('S11',s);renderS11()});
  document.querySelectorAll('[data-act-link-result]').forEach(b=>b.onclick=()=>{const parts=b.dataset.actLinkResult.split(':');const x=s.items.find(i=>i.id===parts[0]);if(linkActivityToResult(x,parts[1])){write('S11',s);renderS11()}});
- document.querySelectorAll('[data-act-confirm]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.actConfirm);if(!x)return;const editor=document.querySelector('[data-act-text="'+x.id+'"]');if(editor){x.text=editor.value.trim();x.source='usuario_editado'}const note=document.querySelector('[data-act-note="'+x.id+'"]');if(note)x.note=note.value.trim();const linked=!!x.resultId&&!!x.objectiveId,review=window.fcWriting?.activityWritingReview?window.fcWriting.activityWritingReview(x.text):{ok:true,issues:[]};x.confirmed=linked&&review.ok&&!!x.text.trim()&&!window.fcWriting?.isPlaceholder?.(x.text);if(!linked){alert('Antes de aprobar esta actividad, debe quedar vinculada a un objetivo específico y a un resultado.')}else if(!review.ok){alert('Acorta la actividad antes de aprobarla: '+review.issues.join(' '))}else if(!x.confirmed){alert('Antes de aprobar la actividad, reemplaza la marca [POR REVISAR] por una acción concreta.')}x.updatedAt=new Date().toISOString();write('S11',s);sync('S11');renderS11()});
+ document.querySelectorAll('[data-act-confirm]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.actConfirm);if(!x)return;const editor=document.querySelector('[data-act-text="'+x.id+'"]');if(editor){x.text=editor.value.trim();x.source='usuario_editado'}const note=document.querySelector('[data-act-note="'+x.id+'"]');if(note)x.note=note.value.trim();const linked=activitySources().some(r=>r.objectiveId===x.objectiveId),review=window.fcWriting?.activityWritingReview?window.fcWriting.activityWritingReview(x.text):{ok:true,issues:[]};x.confirmed=linked&&review.ok&&!!x.text.trim()&&!window.fcWriting?.isPlaceholder?.(x.text);if(!linked){alert('Antes de aprobar esta actividad, debe quedar vinculada a un objetivo específico de la alternativa seleccionada.')}else if(!review.ok){alert('Acorta la actividad antes de aprobarla: '+review.issues.join(' '))}else if(!x.confirmed){alert('Antes de aprobar la actividad, reemplaza la marca [POR REVISAR] por una acción concreta.')}x.updatedAt=new Date().toISOString();write('S11',s);sync('S11');renderS11()});
  document.querySelectorAll('[data-act-delete]').forEach(b=>b.onclick=()=>{s.items=s.items.filter(i=>i.id!==b.dataset.actDelete);cursors.S11=Math.max(0,Math.min(cursors.S11,s.items.length-1));write('S11',s);renderS11()});
  $('#addAct')&&($('#addAct').onclick=()=>{const current=s.items[cursors.S11],id=`ACT${s.items.length+1}-${Date.now().toString().slice(-4)}`,item={id,activityId:id,objectiveId:current?.objectiveId||'',objectiveText:current?.objectiveText||'',causeId:current?.causeId||current?.objectiveId||'',resultId:current?.resultId||'',resultText:current?.resultText||'[POR VERIFICAR]',text:'',plainText:'',confirmed:false,status:'manual',source:'usuario',provenance:'actividad_adicional',note:'',showActivityHelp:true,updatedAt:null};s.items.push(item);item.context=activityStoredContext(item,s);cursors.S11=s.items.length-1;write('S11',s);renderS11({addedActivityId:id})});
  $('#actPrev')&&($('#actPrev').onclick=()=>{cursors.S11=Math.max(0,cursors.S11-1);renderS11()});$('#actNext')&&($('#actNext').onclick=()=>{cursors.S11=Math.min(s.items.length-1,cursors.S11+1);const next=s.items[cursors.S11];renderS11();const id=next?.id;if(!id){continueView('#completionS11');return}const target=!String(next.text||'').trim()?'[data-act-plain="'+id+'"]':!next.confirmed?'[data-act-confirm="'+id+'"]':'.didactic-card';continueView(target,'#completionS11 .didactic-card')});
