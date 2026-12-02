@@ -399,12 +399,38 @@ def _docx_source_entries(doc: Document, source_text: Any) -> None:
         p.add_run(entry)
 
 
+def _confirmed_budget_amount(row):
+    if row.get("confirmed") is not True or row.get("costType") not in ("Monetario", "Aporte en especie"):
+        return None
+    try:
+        q, f, u, total = (float(row[k]) for k in ("quantity", "frequency", "unitCost", "totalCost"))
+        if not all(math.isfinite(v) for v in (q, f, u, total)) or q <= 0 or f <= 0 or u < 0 or abs(round(q*f*u, 2)-total) >= .005:
+            return None
+        return total
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return None
+
+
+def _docx_budget_summary(doc, budget):
+    totals = {"Monetario": 0.0, "Aporte en especie": 0.0}
+    pending = 0
+    for row in budget:
+        value = _confirmed_budget_amount(row)
+        if value is None:
+            pending += 1
+        else:
+            totals[row["costType"]] += value
+    fmt = lambda v: "$ " + f"{v:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    _docx_table(doc, ["Concepto", "Valor confirmado"], [[k, fmt(v)] for k,v in totals.items()] + [["Total valorado", fmt(sum(totals.values()))]], [10.0, 7.4])
+    _docx_body_paragraph(doc, f"Recursos pendientes de confirmación: {pending}. Los valores pendientes se excluyen del total.")
+
+
 def _docx_resource_entries(doc: Document, budget: list[dict[str, Any]]) -> None:
     if not budget:
         _docx_body_paragraph(doc, POR_VERIFICAR)
         return
     for n, item in enumerate(budget, 1):
-        activity = clean(item.get("activityId") or item.get("activityText") or item.get("activity"))
+        activity = clean(item.get("activityText") or item.get("activity"))
         description = clean(item.get("description"))
         source = clean(item.get("fundingSource"))
         line = (
@@ -592,7 +618,9 @@ def _gantt_figure(schedule: list[dict[str, Any]], target: Path) -> Path | None:
 def _budget_figure(budget: list[dict[str, Any]], target: Path) -> Path | None:
     sums: dict[str, float] = {}
     for row in budget:
-        value = row.get("totalCost", row.get("total", 0))
+        if _confirmed_budget_amount(row) is None:
+            continue
+        value = _confirmed_budget_amount(row)
         try:
             amount = float(value)
         except Exception:
@@ -705,7 +733,7 @@ def generate_docx(payload: dict[str, Any]) -> bytes:
             )),
             ("8. Estrategia de intervención", lambda: _docx_body_paragraph(doc, p["strategy"])),
             ("9. Resultados esperados", lambda: _docx_table(doc, ["Resultados"], [[r.get("text", r)] for r in p["results"]]) if p["results"] else _docx_body_paragraph(doc, POR_VERIFICAR)),
-            ("10. Plan de actividades", lambda: _docx_table(doc, ["ID", "Resultado / objetivo", "Actividad"], [[a.get("id"), a.get("resultText") or a.get("objectiveText"), a.get("text")] for a in p["activities"]], [2.2, 6.2, 9.0])),
+            ("10. Plan de actividades", lambda: _docx_table(doc, ["Objetivo / resultado", "Actividad"], [[a.get("objectiveText") or a.get("resultText"), a.get("text")] for a in p["activities"]], [8.0, 9.4])),
             ("11. Indicadores y metas", lambda: (
                 doc.add_heading("11.1 Tabla resumida", level=2),
                 _docx_table(doc, ["Nivel", "Elemento", "Indicador", "Línea base", "Meta", "Medio de verificación"], _indicator_summary_rows(p["indicators"]), [1.7, 4.0, 4.5, 2.0, 2.0, 3.2]),
@@ -718,6 +746,7 @@ def generate_docx(payload: dict[str, Any]) -> bytes:
             )),
             ("13. Recursos y presupuesto", lambda: (
                 _docx_add_figure(doc, figures["budget"], "Figura 5. Distribución del presupuesto por actividad."),
+                _docx_budget_summary(doc, p["budget"]),
                 doc.add_heading("13.1 Soportes de recursos", level=2),
                 _docx_resource_entries(doc, p["budget"])
             )),
@@ -864,7 +893,7 @@ def _pdf_resource_entries(story: list[Any], budget: list[dict[str, Any]], styles
         story.append(Paragraph(POR_VERIFICAR, styles["FC_Body"]))
         return
     for n, item in enumerate(budget, 1):
-        activity = clean(item.get("activityId") or item.get("activityText") or item.get("activity"))
+        activity = clean(item.get("activityText") or item.get("activity"))
         line = (
             f"<b>{n}. {xml_escape(activity)}</b> — "
             f"Recurso: {xml_escape(clean(item.get('description')))}; "
