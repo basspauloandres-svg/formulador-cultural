@@ -233,13 +233,13 @@ async def staging_activity(req: ActivityContextRequest, authorization: str=Heade
     if not configured() or not reserve(user_id):
         raise HTTPException(429,"Asistencia generativa no disponible temporalmente. Usa la orientación local.")
     model=os.getenv("GROQ_MODEL","openai/gpt-oss-120b")
-    system=("Eres un asistente pedagógico de formulación cultural. Propón UNA acción concreta en infinitivo que contribuya al resultado y objetivo registrados. "
+    system=("Eres un asistente pedagógico de formulación cultural. Un objetivo específico expresa un propósito; una actividad es una acción concreta que genera un bien o servicio para contribuir a ese propósito (DNP MGA 2023; CEPAL 2005). Propón UNA acción concreta en infinitivo directamente vinculada al objetivo específico registrado. El resultado es complementario; ignóralo si está pendiente o por verificar. No confundas el objetivo con la actividad ni propongas acciones ajenas a su alcance. "
             "Si existe una idea del participante, conserva su intención. Evita duplicar actividades existentes. "
             "No inventes cantidades, instituciones, poblaciones, fechas, recursos ni compromisos. "
-            "Explica en lenguaje cotidiano por qué podría contribuir al resultado; es una propuesta, no evidencia ni causalidad demostrada. "
+            "Explica en lenguaje cotidiano por qué podría contribuir al objetivo específico; es una propuesta, no evidencia ni causalidad demostrada. "
             "Incluye una pregunta breve sobre una decisión pendiente, o una cadena vacía si ninguna es necesaria. "
             'Devuelve exclusivamente JSON con las claves activity, explanation y question, todas cadenas.'+BOUNDARY)
-    payload={"model":model,"temperature":0.1,"max_completion_tokens":1000,
+    payload={"model":model,"temperature":0.1,"max_completion_tokens":1000,"response_format":{"type":"json_object"},
              "messages":[{"role":"system","content":system},{"role":"user","content":data_message(**req.model_dump())}]}
     if model.startswith("openai/gpt-oss-"):
         payload.update(reasoning_effort="low",include_reasoning=False)
