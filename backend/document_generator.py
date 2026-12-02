@@ -266,27 +266,27 @@ def _add_docx_toc(doc: Document) -> None:
 
 
 def _docx_cover(doc: Document, p: dict[str, Any]) -> None:
-    for _ in range(7):
-        doc.add_paragraph()
-    title = doc.add_paragraph()
-    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    title.paragraph_format.space_after = Pt(24)
-    r = title.add_run(p["title"])
-    r.bold = True
-    r.font.name = THEME.font
-    r.font.size = Pt(THEME.title_size)
-    r.font.color.rgb = RGBColor.from_string("173D2C")
-
-    for label, value in (
-        ("Entidad / organización", p["entity"]),
-        ("Responsable", p["responsible"]),
-    ):
+    def line(value, size, color, bold=False, before=0, after=0):
         para = doc.add_paragraph()
-        para.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        para.paragraph_format.space_after = Pt(10)
-        run = para.add_run(f"{label}: {value}")
-        run.font.size = Pt(10)
+        para.paragraph_format.space_before = Pt(before)
+        para.paragraph_format.space_after = Pt(after)
+        para.paragraph_format.keep_with_next = False
+        run = para.add_run(value)
+        run.font.name = THEME.font
+        run.font.size = Pt(size)
+        run.font.color.rgb = RGBColor.from_string(color)
+        run.bold = bold
+        return para
 
+    line("FORMULACIÓN DE PROYECTOS CULTURALES", 11, "087F80", True, after=18)
+    line(p["title"], 25 if len(p["title"]) < 180 else 19, "173D2C", True, before=48, after=24)
+    for label, value in (("Organización proponente", p["entity"]),
+                         ("Responsable del proyecto", p["responsible"]),
+                         ("Territorio", p["territory"])):
+        line(label.upper(), 9, "087F80", True, before=12, after=3)
+        line(value, 12, "26343A", after=8)
+    line(p["document_status"], 10, THEME.muted_hex, before=28, after=12)
+    line("VÉRTICE · Formulador Cultural", 9, THEME.muted_hex, before=12)
     doc.add_page_break()
 
 
@@ -333,6 +333,13 @@ def _docx_table(doc: Document, headers: list[str], body: list[list[Any]], widths
                     run.font.size = Pt(8)
             _set_cell_margins(cells[i])
     if widths_cm:
+        table.autofit = False
+        sec = doc.sections[-1]
+        available = (sec.page_width - sec.left_margin - sec.right_margin) / 360000
+        scale = min(1, available / sum(widths_cm))
+        widths_cm = [w * scale for w in widths_cm]
+        for col, w in zip(table.columns, widths_cm):
+            col.width = Cm(w)
         for row in table.rows:
             for i, w in enumerate(widths_cm):
                 if i < len(row.cells):
