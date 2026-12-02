@@ -32,7 +32,7 @@ function objectives(){try{return draft?.S09?.objectives_state||JSON.parse(localS
 function confirmedMeans(){return (objectives().items||[]).filter(x=>x.confirmed&&x.zone==='direct_cause').map(x=>({id:x.id,text:x.text,zone:x.zone,sourceText:x.sourceText||'',confirmed:true}))}
 function registeredSpecificObjectives(){const xs=(objectives().items||[]).filter(x=>x.zone==='direct_cause'&&String(x.text||'').trim()).map(x=>({id:x.id,text:x.text,zone:x.zone,sourceText:x.sourceText||'',confirmed:!!x.confirmed}));if(xs.length)return xs;const raw=String(draft?.S09?.medios_directos||'').split(/\n+/).map(x=>x.trim()).filter(Boolean);return raw.map((text,i)=>({id:'legacy-specific-'+(i+1),text,zone:'direct_cause',sourceText:'',confirmed:false}))}
 function selectedAlternative(){return (read('S10').items||[]).find(x=>x.selected)||null}
-function confirmedActivities(){return (read('S11').items||[]).filter(x=>x.confirmed)}
+function confirmedActivities(){const ids=new Set(activitySources().map(o=>o.objectiveId));return (read('S11').items||[]).filter(x=>x.confirmed&&!x.requiresReview&&ids.has(x.objectiveId))}
 function confirmedResults(){try{return (draft?.S11?.results_state?.items||JSON.parse(localStorage.getItem('formulador-cultural-results-v1')||'{}').items||[]).filter(x=>x.confirmed)}catch{return []}}
 function makeAlternatives(){
  const means=confirmedMeans();
@@ -144,8 +144,8 @@ function activityHelp(x,s){
  return {suggestions:[],questions:['¿Qué acción concreta permite avanzar hacia este objetivo?','¿Qué bien o servicio produciría la acción?','¿Es viable dentro del alcance del proyecto?'],context}
 }
 function activitySufficiencyFor(x,s){
- const related=(s.items||[]).filter(i=>i.resultId&&i.resultId===x?.resultId&&i.confirmed);
- return window.fcWriting?.activitySufficiency?window.fcWriting.activitySufficiency(related,x?.resultText||''):{ok:true,issues:[]}
+ const related=(s.items||[]).filter(i=>i.objectiveId===x?.objectiveId&&i.confirmed);
+ return window.fcWriting?.activitySufficiency?window.fcWriting.activitySufficiency(related,x?.objectiveText||''):{ok:true,issues:[]}
 }
 function activityLinkOptions(){
  const alt=selectedAlternative(),allowed=new Set(alt?.sourceIds||[]);
