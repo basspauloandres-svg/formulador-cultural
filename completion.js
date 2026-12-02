@@ -276,19 +276,17 @@ function bindS10(s){
 function renderS11({addedActivityId}={}){
  const host=$('#fields');if(!host)return;const s=ensureS11(),xs=s.items||[];cursors.S11=Math.min(cursors.S11,Math.max(0,xs.length-1));const x=xs[cursors.S11],ctx=x?activityContext(x):null,help=x?activityHelp(x,s):null,suff=x?activitySufficiencyFor(x,s):null,writingReview=x&&window.fcWriting?.activityWritingReview?window.fcWriting.activityWritingReview(x.text):{ok:true,issues:[]},focusedResult=focusedResultId?confirmedResults().find(r=>r.id===focusedResultId):null,focusedHasActivity=focusedResult?xs.some(a=>a.resultId===focusedResult.id):false;
  host.innerHTML=`<section id="completionS11" class="completion-wrap didactic-flow">
- <div class="didactic-intro"><strong>Objetivos específicos y actividades</strong><p>Un objetivo específico expresa un propósito del proyecto. Una actividad es una acción concreta para generar un bien o servicio que contribuya a ese propósito. Referentes: DNP, MGA (2023); CEPAL, marco lógico (2005).</p><div class="writing-source"><strong>Objetivos específicos de la alternativa seleccionada</strong>${activitySources().map((o,i)=>`<p><b>OE ${i+1}.</b> ${esc(o.objectiveText)}</p><div class="activity-suggestion-pills">${xs.filter(a=>a.objectiveId===o.objectiveId).map((a,j)=>`<button type="button" data-act-jump="${esc(a.id)}">${a.confirmed?'✓ ':''}${i+1}.${j+1} ${esc(genericActivity(a.text)?'Actividad pendiente de formular':a.text)}</button>`).join('')}</div>`).join('')}</div><p>Trabajaremos desde los objetivos específicos aprobados. Puedes escribir con tus propias palabras y el sistema te ayudará a convertir la idea en una actividad técnicamente formulada.</p></div>
+ <div class="didactic-intro"><strong>Objetivos específicos y actividades</strong><p>Selecciona una actividad para editarla o aprobarla.</p><p><b>${xs.filter(a=>a.confirmed&&!genericActivity(a.text)).length} de ${xs.length} aprobadas</b></p><button type="button" class="primary" id="generatePendingActivities">Generar actividades pendientes con IA</button><p role="status" id="pendingActivityStatus" style="color:inherit"></p><div class="writing-source"><strong>Objetivos específicos de la alternativa seleccionada</strong>${activitySources().map((o,i)=>`<p><b>OE ${i+1}.</b> ${esc(o.objectiveText)}</p><div class="activity-suggestion-pills">${xs.filter(a=>a.objectiveId===o.objectiveId).map((a,j)=>`<button type="button" data-act-jump="${esc(a.id)}">${a.confirmed?'✓ ':''}${i+1}.${j+1} ${esc(genericActivity(a.text)?'Actividad pendiente de formular':a.text)}</button>`).join('')}</div>`).join('')}</div><details><summary>Consultar orientación metodológica</summary><p>Una actividad es una acción concreta que contribuye al objetivo específico mediante un bien o servicio. Referentes: DNP, MGA (2023); CEPAL (2005).</p></details></div>
  ${focusedResult?`<div class="s16-focus-banner"><strong>Corrección solicitada desde S16</strong><p>Resultado pendiente: ${esc(focusedResult.text)}</p>${focusedHasActivity?'<span>Ya existe una actividad vinculada. Revísala en esta pantalla.</span>':'<button type="button" id="focusCreateActivity">Crear actividad para este resultado</button>'}</div>`:''}
  ${x?`<div class="didactic-progress">Actividad ${cursors.S11+1} de ${xs.length}</div>
  <article class="didactic-card activity-assistant-card">
-  <p role="status" id="s11AddStatus"></p><button type="button" id="generatePendingActivities">Generar propuestas pendientes con IA</button><p role="status" id="pendingActivityStatus"></p>
-  <details class="trace-context" open><summary>Viene de</summary><div class="trace-context-grid"><p><b>Problema central</b><span>${esc(ctx.problem)}</span></p><p><b>Causa directa</b><span>${esc(ctx.cause)}</span></p><p><b>Objetivo específico</b><span>${esc(ctx.objective)}</span></p><p><b>Resultado esperado</b><span>${esc(ctx.result)}</span></p></div></details>
+  <p role="status" id="s11AddStatus"></p>
+  <p><b>Objetivo específico:</b> ${esc(ctx.objective)}</p><details class="trace-context"><summary>Consultar relación con el problema</summary><div class="trace-context-grid"><p><b>Problema central</b><span>${esc(ctx.problem)}</span></p><p><b>Causa directa</b><span>${esc(ctx.cause)}</span></p><p><b>Objetivo específico</b><span>${esc(ctx.objective)}</span></p><p><b>Resultado esperado</b><span>${esc(ctx.result)}</span></p></div></details>
   ${activityLinkerHtml(x)}
-  <div class="didactic-question">¿Qué acciones permiten alcanzar este objetivo?</div>
-  <p class="assistant-lead">Una actividad es una acción concreta que puedes realizar. Identifica qué acción concreta contribuye al objetivo específico y qué bien o servicio produciría. Escribe solo lo que ya has decidido; las fechas y costos se completan después.</p>
-  <label class="didactic-main-label">Tu idea<textarea data-act-plain="${x.id}" placeholder="Ejemplo: Se necesitan 6 talleres de trombón.">${esc(x.plainText||'')}</textarea></label>
+  <details class="didactic-detail"><summary>Redactar desde mi propia idea</summary><label class="didactic-main-label">Tu idea<textarea data-act-plain="${x.id}" placeholder="Ejemplo: Se necesitan 6 talleres de trombón.">${esc(x.plainText||'')}</textarea></label>
   <div class="activity-ai-actions"><button type="button" data-act-help="${x.id}">Ver ejemplos y preguntas de ayuda</button><button type="button" data-act-convert="${x.id}" ${x.plainText?.trim()?'':'disabled'}>Preparar mi actividad</button></div>
-  <p class="assistant-lead">Esta opción redacta la actividad abierta. Para crear otra, usa «Añadir otra actividad para este objetivo».</p>
-  ${window.FC_LOCAL_PROJECTS?`<div class="indicator-field-guide" style="color:inherit"><strong style="color:inherit">Asistencia contextual</strong><p>La IA propone una acción a partir del objetivo específico y, si existe, de tu idea o resultado complementario. La propuesta es editable y requiere tu aprobación.</p><button type="button" data-act-ai="${esc(x.id)}">Proponer actividad con IA</button><div style="color:#e2f3f5" role="status" data-act-ai-status="${esc(x.id)}"></div></div>`:''}
+  </details>
+  ${window.FC_LOCAL_PROJECTS?`<div class="activity-ai-actions" style="color:inherit"><button type="button" data-act-ai="${esc(x.id)}">Proponer actividad con IA</button><div style="color:inherit" role="status" data-act-ai-status="${esc(x.id)}"></div></div>`:''}
   <div class="writing-help-panel ${x.showActivityHelp?'':'hidden'}" data-act-help-panel="${x.id}">
     <strong>Ayuda basada en este proyecto</strong>
     <div class="writing-source">
@@ -303,8 +301,8 @@ function renderS11({addedActivityId}={}){
     <div class="activity-suggestion-pills">${(help.suggestions||[]).map((v,i)=>`<button type="button" data-act-suggestion="${x.id}:${i}">${esc(v)}</button>`).join('')}</div>
     <details><summary>Preguntas orientadoras para este objetivo</summary>${(help.questions||[]).map(v=>`<p>• ${esc(v)}</p>`).join('')}</details>
   </div>
-  <div class="proposal-box"><small>Propuesta de redacción</small><label class="didactic-main-label">Actividad propuesta<textarea data-act-text="${x.id}">${esc(x.text)}</textarea></label><p>La actividad debe expresar una acción, su objeto y solo la población estrictamente necesaria. El contexto completo queda en “Viene de”.</p>${!writingReview.ok?'<div class="activity-writing-review"><strong>Acorta la redacción antes de aprobar</strong>'+writingReview.issues.map(v=>'<p>'+esc(v)+'</p>').join('')+'</div>':''}</div>
-  <div class="didactic-question compact">¿Esta acción contribuye de manera plausible al objetivo específico?</div>
+  <div class="proposal-box"><label class="didactic-main-label">Actividad<textarea data-act-text="${x.id}">${esc(genericActivity(x.text)?"":x.text)}</textarea></label>${!writingReview.ok?'<div class="activity-writing-review"><strong>Acorta la redacción antes de aprobar</strong>'+writingReview.issues.map(v=>'<p>'+esc(v)+'</p>').join('')+'</div>':''}</div>
+  
   <div class="didactic-actions"><button data-act-confirm="${x.id}" class="${x.confirmed?'primary':''}">${x.confirmed?'Actividad aprobada ✓':'Aprobar esta actividad'}</button><button data-act-delete="${x.id}">Eliminar propuesta</button></div>
   ${suff&&!suff.ok?`<div class="activity-warning"><strong>Revisa si falta alguna acción</strong>${suff.issues.map(v=>`<p>${esc(v)}</p>`).join('')}</div>`:''}
   <details class="didactic-detail"><summary>Agregar una observación</summary><textarea data-act-note="${x.id}" placeholder="Opcional">${esc(x.note||'')}</textarea></details>
@@ -313,7 +311,7 @@ function renderS11({addedActivityId}={}){
  <div class="completion-toolbar"><button id="addAct">+ Añadir otra actividad para este objetivo</button><button id="goS12" class="primary" ${xs.some(i=>i.confirmed)?'':'disabled'}>Continuar a indicadores</button></div></section>`;
  bindS11(s);
  if(addedActivityId && x?.id===addedActivityId){
-  const editor=host.querySelector('[data-act-plain]');
+  const editor=host.querySelector('[data-act-text]');
   editor?.focus();
   continueView(editor);
   const status=host.querySelector('#s11AddStatus');
@@ -361,9 +359,9 @@ function bindS11(s){
    if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'No se obtuvo la propuesta.');
    if(active!=='S11'||window.fcLocalProjectId?.()!==project||JSON.stringify(read('S11'))!==snapshot||!b.isConnected)throw Error('El proyecto cambió. Se conservaron tus avances.');
    status.replaceChildren();
-   const text=document.createElement('p');text.textContent=result.activity;
-   const reason=document.createElement('p');reason.textContent=result.explanation;
-   const question=document.createElement('p');question.textContent=result.question||'';
+   const text=document.createElement('p');text.style.color='inherit';text.textContent=result.activity;
+   const reason=document.createElement('p');reason.style.color='inherit';reason.textContent=result.explanation;
+   const question=document.createElement('p');question.style.color='inherit';question.textContent=result.question||'';
    const accept=document.createElement('button');accept.type='button';accept.textContent='Usar esta propuesta editable';
    accept.onclick=()=>{if(active!=='S11'||window.fcLocalProjectId?.()!==project||JSON.stringify(read('S11'))!==snapshot)return;const review=window.fcWriting?.activityWritingReview?.(result.activity);if(review&&!review.ok){status.textContent='La propuesta necesita una redacción más precisa. Conserva tu actividad.';return}x.text=result.activity;x.confirmed=false;x.source='propuesta_modelo';x.provenance='MODEL_PROPOSAL_UNVERIFIED';x.context=activityStoredContext(x,s);x.updatedAt=new Date().toISOString();write('S11',s);renderS11()};
    status.append(text,reason,question,accept);
