@@ -44,16 +44,16 @@ POR_VERIFICAR = "[POR VERIFICAR]"
 
 @dataclass(frozen=True)
 class DocumentTheme:
-    font: str = "Aptos"
-    body_size: int = 10
-    title_size: int = 22
-    heading1_size: int = 15
+    font: str = "Times New Roman"
+    body_size: int = 12
+    title_size: int = 16
+    heading1_size: int = 12
     heading2_size: int = 12
-    line_spacing: float = 1.28
-    margin_top_cm: float = 2.3
-    margin_bottom_cm: float = 2.0
-    margin_left_cm: float = 2.5
-    margin_right_cm: float = 2.5
+    line_spacing: float = 1.5
+    margin_top_cm: float = 2.54
+    margin_bottom_cm: float = 2.54
+    margin_left_cm: float = 2.54
+    margin_right_cm: float = 2.54
     accent_hex: str = "000000"
     muted_hex: str = "000000"
     line_hex: str = "000000"
@@ -193,6 +193,8 @@ def _set_cell_margins(cell, top=90, start=90, bottom=90, end=90) -> None:
 
 def _configure_docx_styles(doc: Document) -> None:
     sec = doc.sections[0]
+    sec.page_width = Inches(8.5)
+    sec.page_height = Inches(11)
     sec.top_margin = Cm(THEME.margin_top_cm)
     sec.bottom_margin = Cm(THEME.margin_bottom_cm)
     sec.left_margin = Cm(THEME.margin_left_cm)
@@ -227,7 +229,7 @@ def _add_docx_footer(doc: Document) -> None:
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         r = p.add_run(DOC_FOOTER)
         r.font.name = THEME.font
-        r.font.size = Pt(8)
+        r.font.size = Pt(10)
         r.font.color.rgb = RGBColor.from_string(THEME.muted_hex)
 
 
@@ -280,7 +282,7 @@ def _docx_cover(doc: Document, p: dict[str, Any]) -> None:
         return para
 
     line("FORMULACIÓN DE PROYECTOS CULTURALES", 11, "000000", True, after=18)
-    line(p["title"], 25 if len(p["title"]) < 180 else 19, "000000", True, before=48, after=24)
+    line(p["title"], THEME.title_size, "000000", True, before=48, after=24)
     for label, value in (("Organización proponente", p["entity"]),
                          ("Responsable del proyecto", p["responsible"]),
                          ("Territorio", p["territory"])):
@@ -296,7 +298,7 @@ def _docx_body_paragraph(doc: Document, text: str, bold_label: str | None = None
     for index, chunk in enumerate(chunks):
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-        p.paragraph_format.line_spacing = 1.28
+        p.paragraph_format.line_spacing = 1.5
         p.paragraph_format.space_after = Pt(9)
         if bold_label and index == 0:
             rb = p.add_run(bold_label)
@@ -318,7 +320,7 @@ def _docx_table(doc: Document, headers: list[str], body: list[list[Any]], widths
         for run in cell.paragraphs[0].runs:
             run.bold = True
             run.font.name = THEME.font
-            run.font.size = Pt(8)
+            run.font.size = Pt(10)
         _set_cell_margins(cell)
     for row in body:
         cells = table.add_row().cells
@@ -331,7 +333,7 @@ def _docx_table(doc: Document, headers: list[str], body: list[list[Any]], widths
             for par in cells[i].paragraphs:
                 for run in par.runs:
                     run.font.name = THEME.font
-                    run.font.size = Pt(8)
+                    run.font.size = Pt(10)
             _set_cell_margins(cells[i])
     if widths_cm:
         table.autofit = False
@@ -387,7 +389,7 @@ def _docx_indicator_cards(doc: Document, indicators: list[dict[str, Any]]) -> No
                     par.paragraph_format.line_spacing = 1.12
                     for rr in par.runs:
                         rr.font.name = THEME.font
-                        rr.font.size = Pt(8.5)
+                        rr.font.size = Pt(10)
             for rr in row[0].paragraphs[0].runs:
                 rr.bold = True
         doc.add_paragraph()
@@ -400,7 +402,7 @@ def _docx_source_entries(doc: Document, source_text: Any) -> None:
         p.alignment = WD_ALIGN_PARAGRAPH.LEFT
         p.paragraph_format.left_indent = Cm(0.6)
         p.paragraph_format.first_line_indent = Cm(-0.6)
-        p.paragraph_format.line_spacing = 1.25
+        p.paragraph_format.line_spacing = 1.5
         p.paragraph_format.space_after = Pt(8)
         r = p.add_run(f"{n}. ")
         r.bold = True
@@ -453,7 +455,7 @@ def _docx_resource_entries(doc: Document, budget: list[dict[str, Any]]) -> None:
         p.alignment = WD_ALIGN_PARAGRAPH.LEFT
         p.paragraph_format.left_indent = Cm(0.55)
         p.paragraph_format.first_line_indent = Cm(-0.55)
-        p.paragraph_format.line_spacing = 1.22
+        p.paragraph_format.line_spacing = 1.5
         p.paragraph_format.space_after = Pt(7)
         r = p.add_run(f"{n}. ")
         r.bold = True
@@ -671,7 +673,7 @@ def _docx_add_figure(
     p.add_run().add_break()
     cap = p.add_run(caption)
     cap.italic = True
-    cap.font.size = Pt(8)
+    cap.font.size = Pt(10)
     cap.font.color.rgb = RGBColor.from_string(THEME.muted_hex)
     if standalone:
         doc.add_page_break()
