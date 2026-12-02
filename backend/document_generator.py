@@ -11,6 +11,7 @@ import textwrap
 from xml.sax.saxutils import escape as xml_escape
 
 import matplotlib.pyplot as plt
+plt.style.use("grayscale")
 from matplotlib.patches import FancyBboxPatch
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -53,9 +54,9 @@ class DocumentTheme:
     margin_bottom_cm: float = 2.0
     margin_left_cm: float = 2.5
     margin_right_cm: float = 2.5
-    accent_hex: str = "176B49"
-    muted_hex: str = "66717C"
-    line_hex: str = "DCE7E1"
+    accent_hex: str = "000000"
+    muted_hex: str = "000000"
+    line_hex: str = "000000"
 
 
 THEME = DocumentTheme()
@@ -216,7 +217,7 @@ def _configure_docx_styles(doc: Document) -> None:
     h2.font.name = THEME.font
     h2.font.size = Pt(THEME.heading2_size)
     h2.font.bold = True
-    h2.font.color.rgb = RGBColor.from_string("244A37")
+    h2.font.color.rgb = RGBColor.from_string("000000")
     h2.paragraph_format.keep_with_next = True
 
 
@@ -278,13 +279,13 @@ def _docx_cover(doc: Document, p: dict[str, Any]) -> None:
         run.bold = bold
         return para
 
-    line("FORMULACIÓN DE PROYECTOS CULTURALES", 11, "087F80", True, after=18)
-    line(p["title"], 25 if len(p["title"]) < 180 else 19, "173D2C", True, before=48, after=24)
+    line("FORMULACIÓN DE PROYECTOS CULTURALES", 11, "000000", True, after=18)
+    line(p["title"], 25 if len(p["title"]) < 180 else 19, "000000", True, before=48, after=24)
     for label, value in (("Organización proponente", p["entity"]),
                          ("Responsable del proyecto", p["responsible"]),
                          ("Territorio", p["territory"])):
-        line(label.upper(), 9, "087F80", True, before=12, after=3)
-        line(value, 12, "26343A", after=8)
+        line(label.upper(), 9, "000000", True, before=12, after=3)
+        line(value, 12, "000000", after=8)
     line(p["document_status"], 10, THEME.muted_hex, before=28, after=12)
     line("VÉRTICE · Formulador Cultural", 9, THEME.muted_hex, before=12)
     doc.add_page_break()
@@ -312,7 +313,7 @@ def _docx_table(doc: Document, headers: list[str], body: list[list[Any]], widths
     for i, h in enumerate(headers):
         cell = hdr.cells[i]
         cell.text = h
-        _shade_cell(cell, "EEF5F1")
+        _shade_cell(cell, "FFFFFF")
         cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
         for run in cell.paragraphs[0].runs:
             run.bold = True
@@ -367,7 +368,7 @@ def _docx_indicator_cards(doc: Document, indicators: list[dict[str, Any]]) -> No
         h.paragraph_format.space_after = Pt(4)
         run = h.add_run(f"Indicador {n} · {level}")
         run.bold = True
-        run.font.color.rgb = RGBColor.from_string("244A37")
+        run.font.color.rgb = RGBColor.from_string("000000")
         table = doc.add_table(rows=0, cols=2)
         table.style = "Table Grid"
         table.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -378,7 +379,7 @@ def _docx_indicator_cards(doc: Document, indicators: list[dict[str, Any]]) -> No
             if key == "linkedText" and not value:
                 value = item.get("activityText")
             row[1].text = clean(value)
-            _shade_cell(row[0], "EEF5F1")
+            _shade_cell(row[0], "FFFFFF")
             for cell in row:
                 cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.TOP
                 _set_cell_margins(cell, top=80, start=90, bottom=80, end=90)
@@ -551,7 +552,7 @@ def _tree_figure(nodes: list[dict[str, Any]], title: str, target: Path) -> Path 
         src_y = src["y"] + (src["h"] / 2 if dst["y"] > src["y"] else -src["h"] / 2)
         dst_y = dst["y"] - (dst["h"] / 2 if dst["y"] > src["y"] else -dst["h"] / 2)
         ax.plot([src["x"], src["x"], dst["x"]], [src_y, (src_y + dst_y) / 2, dst_y],
-                color="#93A19A", linewidth=1.05, zorder=1)
+                color="#000000", linewidth=1.05, zorder=1)
 
     for item in layout.values():
         central_zone = item["zone"] == "central"
@@ -560,15 +561,15 @@ def _tree_figure(nodes: list[dict[str, Any]], title: str, target: Path) -> Path 
             (x - w / 2, y - h / 2), w, h,
             boxstyle="round,pad=0.008,rounding_size=0.012",
             linewidth=1.5,
-            edgecolor="#B27A00" if central_zone else "#2D8A61",
-            facecolor="#FFF7D6" if central_zone else "#F5FBF7",
+            edgecolor="#000000" if central_zone else "#000000",
+            facecolor="#FFFFFF" if central_zone else "#FFFFFF",
             zorder=2,
         )
         ax.add_patch(box)
         ax.text(x, y, item["text"], ha="center", va="center", fontsize=8.2,
-                color="#23312B", linespacing=1.25, zorder=3)
+                color="#000000", linespacing=1.25, zorder=3)
         ax.text(x, y + h / 2 + .018, item["label"], ha="center", va="bottom",
-                fontsize=7.2, color="#66717C", zorder=3)
+                fontsize=7.2, color="#000000", zorder=3)
 
     fig.subplots_adjust(left=.025, right=.975, top=.93, bottom=.08)
     return _save_figure(fig, target)
@@ -583,8 +584,8 @@ def _vester_figure(vester: dict[str, Any], target: Path) -> Path | None:
     mx = float(vester.get("meanInfluence", sum(xs) / max(1, len(xs))))
     my = float(vester.get("meanDependence", sum(ys) / max(1, len(ys))))
     fig, ax = plt.subplots(figsize=(8.5, 5.6))
-    ax.axvline(mx, color="#9aa5ae", ls="--", lw=1)
-    ax.axhline(my, color="#9aa5ae", ls="--", lw=1)
+    ax.axvline(mx, color="#000000", ls="--", lw=1)
+    ax.axhline(my, color="#000000", ls="--", lw=1)
     ax.scatter(xs, ys, s=55)
     for i, (x, y) in enumerate(zip(xs, ys), 1):
         ax.annotate(f"P{i}", (x, y), xytext=(5, 5), textcoords="offset points", fontsize=8)
@@ -781,17 +782,17 @@ def _pdf_styles():
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(
         name="FC_Title", parent=styles["Title"], fontName="Helvetica-Bold",
-        fontSize=22, leading=26, alignment=TA_CENTER, textColor=colors.HexColor("#173D2C"),
+        fontSize=22, leading=26, alignment=TA_CENTER, textColor=colors.HexColor("#000000"),
         spaceAfter=12
     ))
     styles.add(ParagraphStyle(
         name="FC_H1", parent=styles["Heading1"], fontName="Helvetica-Bold",
-        fontSize=15, leading=18, textColor=colors.HexColor("#176B49"),
+        fontSize=15, leading=18, textColor=colors.HexColor("#000000"),
         spaceBefore=10, spaceAfter=7
     ))
     styles.add(ParagraphStyle(
         name="FC_H2", parent=styles["Heading2"], fontName="Helvetica-Bold",
-        fontSize=11, leading=14, textColor=colors.HexColor("#244A37"),
+        fontSize=11, leading=14, textColor=colors.HexColor("#000000"),
         spaceBefore=8, spaceAfter=5
     ))
     styles.add(ParagraphStyle(
@@ -804,7 +805,7 @@ def _pdf_styles():
     ))
     styles.add(ParagraphStyle(
         name="FC_TableHead", parent=styles["BodyText"], fontName="Helvetica-Bold",
-        fontSize=7.2, leading=9.2, alignment=TA_LEFT, textColor=colors.HexColor("#244A37"), spaceAfter=0
+        fontSize=7.2, leading=9.2, alignment=TA_LEFT, textColor=colors.HexColor("#000000"), spaceAfter=0
     ))
     styles.add(ParagraphStyle(
         name="FC_Record", parent=styles["BodyText"], fontName="Helvetica",
@@ -812,7 +813,7 @@ def _pdf_styles():
     ))
     styles.add(ParagraphStyle(
         name="FC_Small", parent=styles["BodyText"], fontName="Helvetica",
-        fontSize=7.8, leading=10, textColor=colors.HexColor("#66717C")
+        fontSize=7.8, leading=10, textColor=colors.HexColor("#000000")
     ))
     return styles
 
@@ -826,8 +827,8 @@ def _pdf_table(headers: list[str], body: list[list[Any]], widths=None):
         data.append([Paragraph(xml_escape(clean(v)), cell_style) for v in row])
     table = Table(data, colWidths=widths, repeatRows=1, hAlign="CENTER", splitByRow=1)
     table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEF5F1")),
-        ("GRID", (0, 0), (-1, -1), .35, colors.HexColor("#DCE7E1")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#FFFFFF")),
+        ("GRID", (0, 0), (-1, -1), .35, colors.HexColor("#000000")),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 4),
         ("RIGHTPADDING", (0, 0), (-1, -1), 4),
@@ -926,7 +927,7 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
     def on_page(canvas, doc):
         canvas.saveState()
         canvas.setFont("Helvetica", 7.5)
-        canvas.setFillColor(colors.HexColor("#66717C"))
+        canvas.setFillColor(colors.HexColor("#000000"))
         footer = f"{DOC_FOOTER} · Página {doc.page}"
         canvas.drawCentredString(A4[0] / 2, 10 * mm, footer)
         canvas.restoreState()
