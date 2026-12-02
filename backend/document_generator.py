@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 plt.style.use("grayscale")
 plt.rcParams.update({"font.family": "serif", "font.serif": ["Times New Roman", "Liberation Serif", "DejaVu Serif"], "font.size": 10})
 from matplotlib.patches import FancyBboxPatch
+from matplotlib.ticker import FuncFormatter
 from docx import Document
 from docx.enum.section import WD_SECTION
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -76,7 +77,7 @@ def rows(value: Any) -> list[dict[str, Any]]:
 
 def _risk_origin(risk: dict[str, Any]) -> str:
     kind = clean(risk.get("linkedObjectType"))
-    reference = clean(risk.get("linkedObjectId"))
+    reference = clean(risk.get("linkedObjectText") or risk.get("linkedText"))
     return kind if reference == POR_VERIFICAR else f"{kind} · {reference}"
 
 
@@ -636,11 +637,11 @@ def _budget_figure(budget: list[dict[str, Any]], target: Path) -> Path | None:
             amount = float(value)
         except Exception:
             continue
-        label = clean(row.get("activityText") or row.get("activity") or row.get("description"))
+        label = clean(row.get("activityText") or row.get("description"))
         sums[label] = sums.get(label, 0.0) + amount
     if not sums:
         return None
-    items = sorted(sums.items(), key=lambda x: x[1], reverse=True)[:10]
+    items = sorted(sums.items(), key=lambda x: x[1], reverse=True)
     fig_h = max(3.5, .42 * len(items) + 1.4)
     fig, ax = plt.subplots(figsize=(9.5, fig_h))
     ax.barh(range(len(items)), [v for _, v in items])
@@ -649,7 +650,7 @@ def _budget_figure(budget: list[dict[str, Any]], target: Path) -> Path | None:
     ax.invert_yaxis()
     ax.set_title("Distribución del presupuesto por actividad")
     ax.set_xlabel("Valor")
-    ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:,.0f}".replace(",", ".")))
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}".replace(",", ".")))
     ax.grid(axis="x", alpha=.15)
     fig.tight_layout()
     return _save_figure(fig, target)
