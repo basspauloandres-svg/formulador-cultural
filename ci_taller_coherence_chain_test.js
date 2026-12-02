@@ -25,9 +25,9 @@ function project() {
         {id:'P1', zone:'central', text:'OBJETIVO QA', sourceText:'PROBLEMA QA', confirmed:true},
         {id:'O1', zone:'direct_cause', text:'OBJETIVO ESPECIFICO QA', sourceText:'CAUSA QA', confirmed:true}
       ]},
-      alternatives: [{id:'ALT1', text:'Alternativa QA', selected:true, confirmed:true}],
+      alternatives: [{id:'ALT1', text:'Alternativa QA', sourceIds:['O1'], selected:true, confirmed:true}],
       results: [{id:'R1', objectiveId:'O1', text:'RESULTADO QA', confirmed:true}],
-      activities: [{id:'A1', resultId:'R1', text:'ACTIVIDAD QA', confirmed:true}],
+      activities: [{id:'A1', objectiveId:'O1', resultId:'R1', text:'ACTIVIDAD QA', confirmed:true}],
       indicators: [
         indicator('I-A1','Actividad','A1'),
         indicator('I-R1','Resultado','R1'),
@@ -76,9 +76,9 @@ snapshot.derived.results[0].objectiveId='OBJETIVO INEXISTENTE';
 assert.strictEqual(check('Objetivos → resultados').status,'REQUIERE AJUSTE');
 snapshot.derived.results[0].objectiveId='O1';
 
-snapshot.derived.activities[0].resultId='';
-assert.strictEqual(check('Resultados → actividades').status,'REQUIERE AJUSTE');
-snapshot.derived.activities[0].resultId='R1';
+snapshot.derived.activities[0].objectiveId='';
+assert.strictEqual(check('Objetivos → actividades').status,'REQUIERE AJUSTE');
+snapshot.derived.activities[0].objectiveId='O1';
 
 snapshot.derived.indicators=snapshot.derived.indicators.filter(x=>x.linkedType!=='Actividad');
 assert.strictEqual(check('Actividades → indicadores').status,'REQUIERE AJUSTE');
@@ -106,8 +106,8 @@ console.log('PASS coherencia sintética: cadena válida + 8 perturbaciones dirig
 snapshot.derived.results.push({id:'R2',objectiveId:'INVALID',confirmed:true,text:'Resultado huérfano'});
 assert.strictEqual(check('Objetivos → resultados').status,'REQUIERE AJUSTE');
 snapshot=project();
-snapshot.derived.activities.push({id:'A2',resultId:'INVALID',confirmed:true,text:'Actividad huérfana'});
-assert.strictEqual(check('Resultados → actividades').status,'REQUIERE AJUSTE');
+snapshot.derived.activities.push({id:'A2',objectiveId:'INVALID',resultId:'INVALID',confirmed:true,text:'Actividad huérfana'});
+assert.strictEqual(check('Objetivos → actividades').status,'REQUIERE AJUSTE');
 snapshot=project();
 snapshot.derived.objectives.items[1].sourceText='CAUSA DISTINTA';
 assert.strictEqual(check('Causas directas → objetivos específicos').status,'REQUIERE AJUSTE');
@@ -126,6 +126,17 @@ snapshot=project();
 assert.strictEqual(report().structuralComplete,true);
 assert.strictEqual(report().qualityValidated,false);
 console.log('PASS Q02: orphan links, cause mapping, risk ownership and incomplete score');
+
+snapshot=project();
+snapshot.derived.results=[];
+snapshot.derived.activities[0].resultId='';
+snapshot.derived.indicators=snapshot.derived.indicators.filter(x=>x.linkedType!=='Resultado');
+assert.strictEqual(check('Objetivos → actividades').status,'COHERENTE','Actividades válidas no requieren resultado intermedio');
+assert.strictEqual(report().score,100,'Cadena objetivo → actividad → indicador debe ser válida sin resultados');
+snapshot.derived.alternatives[0].sourceIds=[];
+assert.strictEqual(check('Objetivos → actividades').status,'REQUIERE AJUSTE','Alternativa sin objetivos no debe aprobar actividades');
+snapshot=project();
+console.log('PASS S11: direct objective/activity links, optional results and selected-alternative gate');
 
 vm.runInContext(fs.readFileSync('planning.js','utf8'),context);
 const audit=context.window.fcBudgetAudit;
