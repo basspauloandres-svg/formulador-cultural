@@ -370,6 +370,21 @@ function indicatorGuidance(source,type,family,context={}){
  const labels={cumplimiento:'Cumplimiento',participacion:'Participación',calidad:'Calidad',producto:'Producto',oportunidad:'Oportunidad',eficiencia:'Eficiencia'};
  return {level:labels[candidate?.indicatorFamily]||'Indicador de ejecución',purpose:'Mide una dimensión concreta de la actividad real “'+t+'”. Este dato no demuestra por sí solo el cambio del proyecto.',question:'¿Cómo comprobaremos que “'+t+'” ocurrió como estaba previsto?',formulaHint:'El sistema propone una fórmula solo cuando puede derivarla de los datos ya registrados.',unitHint:'Usa una unidad pertinente a esta actividad.',suggestions:candidate?[candidate.indicator]:[],formulaExamples:(candidate?[candidate.formula]:[]).filter(x=>!/^\[POR/.test(x)),context:{activityText:t,resultText:result,objectiveText:objective,population,territory}}
 }
+function indicatorMeasurementType(x){
+ const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+ const n=norm(x.indicator),f=norm(x.formula),u=norm(x.unidad);
+ const percent=/^(%|porcentaje(?:s)?|porcentual)$/.test(u)||/(?:×|\*|x)\s*100\b/.test(f);
+ if(/\b(variacion|incremento|reduccion|crecimiento|disminucion|cambio)\b/.test(n)){
+  if(percent)return 'VARIACION_RELATIVA';
+  if(/[−–]|\s-\s|\bdiferencia\b|\bresta\b/.test(f))return 'VARIACION_ABSOLUTA';
+  return 'INDETERMINADO';
+ }
+ if(/^(promedio|media)\b/.test(n))return 'PROMEDIO';
+ if(/^(porcentaje|proporcion porcentual) de\b/.test(n))return 'PROPORCION';
+ if(/^(numero|cantidad|conteo|total) de\b/.test(n))return 'CONTEO';
+ if(/\b(rubrica|escala|puntuacion|puntaje)\b/.test(n+' '+f))return 'VALORACION';
+ return 'INDETERMINADO';
+}
 function indicatorDimensionalIssues(x){
  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
  const name=norm(x.indicator),unit=norm(x.unidad),formula=norm(x.formula),base=norm(x.lineaBase),meta=norm(x.meta),issues=[];
@@ -390,6 +405,11 @@ function indicatorDimensionalIssues(x){
  if(present(unit)&&!percentUnit&&countFormula&&percentValue(base))issues.push('La línea base porcentual no corresponde al conteo definido.');
  if(present(unit)&&!percentUnit&&percentValue(meta))issues.push('La meta contiene un porcentaje; aclara el valor en la unidad '+x.unidad+' y separa el cumplimiento porcentual si corresponde.');
  if(present(unit)&&!percentUnit&&countName&&percentValue(base)&&!countFormula)issues.push('La línea base porcentual no corresponde al nombre de cantidad.');
+ const kind=indicatorMeasurementType(x);
+ const explicitPercent=v=>{const m=v.match(/^([+-]?\d+(?:[.,]\d+)?)\s*(?:%|por ciento)$/);return m?Number(m[1].replace(',','.')):null};
+ // Only explicit bounded proportions; execution ratios may legitimately exceed the plan.
+ const bounded=kind==='PROPORCION'&&/\b(que cumplen|con mejora|con acceso|con participacion|que participan|que muestran)\b/.test(name)&&!/\b(programad|previst|meta|planific)/.test(name);
+ if(bounded)for(const [label,v] of [['línea base',base],['meta',meta]]){const n=explicitPercent(v);if(n!==null&&(n<0||n>100))issues.push('La '+label+' de una proporción de un subconjunto debe estar entre 0 y 100 %.');}
  return [...new Set(issues)];
 }
 function indicatorQuality(x){
@@ -412,5 +432,5 @@ function indicatorQuality(x){
 }
 
 function isPlaceholder(v){return /^\s*\[POR\s+(REVISAR|VERIFICAR|DEFINIR)\b/i.test(String(v||''))}
-window.fcWriting={clean,compactPresentationText,resultWritingReview,objectiveProposals,objectiveWritingReview,looksLikeActivity,strategyProposals,resultProposal,activityProposals,activityGuidance,activityFromPlainLanguage,activityWritingReview,activitySynthesisFromResult,activityNeedsSynthesis,activityObjectFromResult,activitySufficiency,extractQuantity,indicatorBattery,indicatorProposal,indicatorGuidance,indicatorFieldAssist,indicatorFieldGuide,indicatorQuality,indicatorDimensionalIssues,isPlaceholder};
+window.fcWriting={clean,compactPresentationText,resultWritingReview,objectiveProposals,objectiveWritingReview,looksLikeActivity,strategyProposals,resultProposal,activityProposals,activityGuidance,activityFromPlainLanguage,activityWritingReview,activitySynthesisFromResult,activityNeedsSynthesis,activityObjectFromResult,activitySufficiency,extractQuantity,indicatorBattery,indicatorProposal,indicatorGuidance,indicatorFieldAssist,indicatorFieldGuide,indicatorQuality,indicatorDimensionalIssues,indicatorMeasurementType,isPlaceholder};
 })();
