@@ -179,3 +179,22 @@ assert.equal(deletionState.items.length,0);
 assert.equal(deletionState.staleItems[0].meta,0);
 assert.equal(deleteLinked(''),0);
 console.log('S12 explicit deletion: 4 scenarios PASS');
+
+window.fcWriting=writing;
+const scStart=completion.indexOf('function indicatorScheduleSuggestions('),scEnd=completion.indexOf('function indicatorResolutionHint(',scStart);
+const scheduleDraft={S13:{schedule_state:{items:[{activityId:'a1',confirmed:true,responsible:'Ana',endDate:'2027-01-10',frequency:'Una vez'}]}}};
+let scheduleWrites=0;
+const reconcileSchedule=vm.runInNewContext(completion.slice(scStart,scEnd)+'\nreconcileIndicatorsFromSchedule',{
+ draft:scheduleDraft,write:()=>scheduleWrites++,sync:()=>{},confirmedActivities:()=>[],indicatorQuality:writing.indicatorQuality
+});
+const scheduleIndicator={...base,id:'schedule-i',linkedId:'a1',activityId:'a1',confirmed:true,responsable:'Ana',plazo:'2027-01-10',periodicidad:'Al cierre de la actividad',provenanceDetails:{responsable:{source:'S13',value:'Ana'},plazo:{source:'S13',value:'2027-01-10'},periodicidad:{source:'S13',value:'Al cierre de la actividad'}}};
+const scheduleState={items:[scheduleIndicator]};
+reconcileSchedule(scheduleState);assert.equal(writing.indicatorQuality(scheduleIndicator).ok,true);
+scheduleDraft.S13.schedule_state.items[0].confirmed=false;
+reconcileSchedule(scheduleState);assert.equal(Object.keys(scheduleIndicator.scheduleConflicts).length,3);assert.equal(scheduleIndicator.responsable,'Ana');assert.equal(scheduleIndicator.confirmed,true);
+const priorWrites=scheduleWrites;reconcileSchedule(scheduleState);assert.equal(scheduleWrites,priorWrites);
+Object.assign(scheduleDraft.S13.schedule_state.items[0],{confirmed:true,responsible:'Beatriz'});
+reconcileSchedule(scheduleState);assert.deepEqual(Object.keys(scheduleIndicator.scheduleConflicts),['responsable']);assert.equal(scheduleIndicator.scheduleConflicts.responsable.current,'Beatriz');assert.equal(scheduleIndicator.technicalStatus,'PENDIENTE');
+inds=[scheduleIndicator];assert.equal(status('Datos de indicadores derivados del cronograma'),'REQUIERE AJUSTE');assert.equal(status(technical),'COHERENTE CON DATOS PENDIENTES');
+update(scheduleIndicator,'responsable','Beatriz');reconcileSchedule(scheduleState);assert.equal(Object.keys(scheduleIndicator.scheduleConflicts).length,0);assert.equal(status('Datos de indicadores derivados del cronograma'),'COHERENTE');assert.equal(writing.indicatorQuality(scheduleIndicator).ok,true);
+console.log('S12-S13-S16: 6 schedule reconciliation scenarios PASS');
