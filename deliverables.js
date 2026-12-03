@@ -75,8 +75,15 @@ function budgetChartsSvg(budget){
 function indicatorSummaryTable(inds){
  return table(['Nivel','Elemento','Indicador','Línea base','Meta','Medio de verificación'],inds.map(x=>[x.linkedType||'Actividad',compact(x.linkedText||x.activityText||'',26),x.indicator,x.lineaBase,x.meta,x.medioVerificacion]))
 }
+function indicatorReviewText(x){
+ const fields=['responsable','plazo','periodicidad'],labels={responsable:'Responsable',plazo:'Plazo',periodicidad:'Periodicidad'};
+ const conflicts=fields.filter(k=>x.scheduleConflicts?.[k]).map(k=>{const v=x.scheduleConflicts[k];return labels[k]+': dato aceptado en S12: '+String(v.accepted??'[POR VERIFICAR]')+'; cronograma S13: '+String(v.current??'Sin dato confirmado')+'. Requiere revisión.'});
+ const q=window.fcWriting?.indicatorQuality?.(x);
+ const technical=conflicts.length||x.technicalStatus==='PENDIENTE'||q?.ok===false?'Requiere revisión':q?.ok===true?'Completa según revisión declarada':'Pendiente de comprobación';
+ return 'Definición: '+(x.confirmed?'Aprobada':'Pendiente')+' · Estado técnico: '+technical+(conflicts.length?' · '+conflicts.join(' · '):'');
+}
 function indicatorTechnicalTable(inds){
- return table(['Nivel','Indicador','Fórmula / criterio','Unidad','Línea base','Meta','Periodicidad','Medio de verificación','Responsable','Plazo'],inds.map(x=>[x.linkedType||'Actividad',x.indicator,x.formula||'[POR VERIFICAR]',x.unidad,x.lineaBase,x.meta,x.periodicidad,x.medioVerificacion,x.responsable,x.plazo]))
+ return table(['Nivel','Indicador','Fórmula / criterio','Unidad','Línea base','Meta','Periodicidad','Medio de verificación','Responsable','Plazo','Revisión metodológica'],inds.map(x=>[x.linkedType||'Actividad',x.indicator,x.formula||'[POR VERIFICAR]',x.unidad,x.lineaBase,x.meta,x.periodicidad,x.medioVerificacion,x.responsable,x.plazo,indicatorReviewText(x)]))
 }
 function budgetActivityTreatment(acts,state){
  const labels={nocost:'Sin costo adicional',pending:'Pendiente de definición',cost:'Tiene costos',inkind:'Aporte en especie',mixed:'Costos y aportes en especie'};
@@ -244,7 +251,7 @@ function reportParagraphs(){
  add('8. Resultados',rows(window.fcGetResultsSnapshot||window.fcGetResults).filter(x=>x.confirmed).map(x=>p(compact(x.text,32))));
  add('9. Actividades',rows(window.fcGetActivitiesSnapshot||window.fcGetActivities).filter(x=>x.confirmed).map(x=>x.id+' · '+p(compact(x.text,28))));
  add('10. Cronograma',rows(window.fcGetScheduleSnapshot||window.fcGetSchedule).map(x=>p(compact(x.activityText,28))+' | '+p(x.startDate)+' - '+p(x.endDate)+' | '+p(x.responsible)));
- add('11. Indicadores y metas',rows(window.fcGetIndicatorsSnapshot||window.fcGetIndicators).filter(x=>x.confirmed).map(x=>p(x.linkedType)+' · '+p(x.indicator)+' | Fórmula/criterio: '+p(x.formula)+' | Línea base: '+p(x.lineaBase)+' | Meta: '+p(x.meta)+' | Unidad: '+p(x.unidad)+' | Periodicidad: '+p(x.periodicidad)+' | Fuente: '+p(x.medioVerificacion)+' | Responsable: '+p(x.responsable)+' | Plazo: '+p(x.plazo)));
+ add('11. Indicadores y metas',rows(window.fcGetIndicatorsSnapshot||window.fcGetIndicators).filter(x=>x.confirmed).map(x=>p(x.linkedType)+' · '+p(x.indicator)+' | Fórmula/criterio: '+p(x.formula)+' | Línea base: '+p(x.lineaBase)+' | Meta: '+p(x.meta)+' | Unidad: '+p(x.unidad)+' | Periodicidad: '+p(x.periodicidad)+' | Fuente: '+p(x.medioVerificacion)+' | Responsable: '+p(x.responsable)+' | Plazo: '+p(x.plazo)+' | '+indicatorReviewText(x)));
  add('12. Presupuesto',rows(window.fcGetBudgetSnapshot||window.fcGetBudget).map(x=>p(x.activityText)+' | '+p(x.description)+' | '+moneyRaw(x.totalCost)));
  add('12.1 Tratamiento financiero por actividad',currentBudgetTreatment().map(x=>x.activityText+' | '+x.label));
  add('13. Riesgos',rows(window.fcGetRiskSnapshot||window.fcGetRisks).map(x=>p(compact(x.event,30))+' | '+p(x.riskLevel)+' | '+p(compact(x.preventiveResponse,36))));
