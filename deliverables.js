@@ -78,6 +78,13 @@ function indicatorSummaryTable(inds){
 function indicatorTechnicalTable(inds){
  return table(['Nivel','Indicador','Fórmula / criterio','Unidad','Línea base','Meta','Periodicidad','Medio de verificación','Responsable','Plazo'],inds.map(x=>[x.linkedType||'Actividad',x.indicator,x.formula||'[POR VERIFICAR]',x.unidad,x.lineaBase,x.meta,x.periodicidad,x.medioVerificacion,x.responsable,x.plazo]))
 }
+function budgetActivityTreatment(acts,state){
+ const labels={nocost:'Sin costo adicional',pending:'Pendiente de definición',cost:'Tiene costos',inkind:'Aporte en especie',mixed:'Costos y aportes en especie'};
+ return acts.filter(a=>a.confirmed).map(a=>({activityId:a.id,activityText:a.text,status:state?.activityStatus?.[a.id]||'pending',label:labels[state?.activityStatus?.[a.id]]||labels.pending}));
+}
+function currentBudgetTreatment(){
+ return budgetActivityTreatment(rows(window.fcGetActivitiesSnapshot||window.fcGetActivities),window.fcGetBudgetStateSnapshot?.()||draft?.S14?.budget_state||{});
+}
 function reportHtml(){
  const documentReady=isDocumentReady();
  const acts=rows(window.fcGetActivitiesSnapshot||window.fcGetActivities).filter(x=>x.confirmed),res=rows(window.fcGetResultsSnapshot||window.fcGetResults).filter(x=>x.confirmed),inds=rows(window.fcGetIndicatorsSnapshot||window.fcGetIndicators).filter(x=>x.confirmed),sch=rows(window.fcGetScheduleSnapshot||window.fcGetSchedule),bud=rows(window.fcGetBudgetSnapshot||window.fcGetBudget),risks=rows(window.fcGetRiskSnapshot||window.fcGetRisks),bs=(window.fcGetBudgetSummarySnapshot?.()||window.fcGetBudgetSummary?.())||{},vester=vesterSnapshot();
@@ -100,7 +107,7 @@ function reportHtml(){
  <section class="section"><div class="section-title"><span class="section-no">10</span><h2>Plan de actividades</h2></div>${acts.length?table(['ID','Resultado / objetivo','Actividad'],acts.map(x=>[x.id,compact(x.resultText||x.objectiveText||'',32),compact(x.text,28)])):'<p>[POR VERIFICAR]</p>'}</section>
  <section class="section page-break"><div class="section-title"><span class="section-no">11</span><h2>Indicadores y metas</h2></div><p class="lead">La tabla resumida permite leer rápidamente la cadena de seguimiento. La matriz técnica conserva los datos necesarios para verificar cada indicador.</p><h3>11.1 Tabla resumida</h3>${inds.length?indicatorSummaryTable(inds):'<p>[POR VERIFICAR]</p>'}<h3>11.2 Matriz técnica de indicadores</h3>${inds.length?'<div class="table-wrap">'+indicatorTechnicalTable(inds)+'</div>':'<p>[POR VERIFICAR]</p>'}</section>
  <section class="section page-break"><div class="section-title"><span class="section-no">12</span><h2>Cronograma</h2></div>${ganttSvg(sch)?'<div class="chart-box">'+ganttSvg(sch)+'</div>':'<div class="note">El cronograma gráfico aparecerá cuando existan fechas de inicio y cierre confirmadas.</div>'}${sch.length?table(['Actividad','Inicio','Fin','Responsable','Frecuencia'],sch.map(x=>[compact(x.activityText,28),x.startDate||'[POR VERIFICAR]',x.endDate||'[POR VERIFICAR]',x.responsible||'[POR VERIFICAR]',x.frequency||''])):'<p>[POR VERIFICAR]</p>'}</section>
- <section class="section page-break"><div class="section-title"><span class="section-no">13</span><h2>Recursos y presupuesto</h2></div><div class="summary-grid"><div class="metric-card"><small>Total valorizado</small><b>${moneyRaw(bs.total)}</b></div><div class="metric-card"><small>Monetario</small><b>${moneyRaw(bs.monetary)}</b></div><div class="metric-card"><small>Aporte en especie</small><b>${moneyRaw(bs.inKind)}</b></div></div>${budgetChartsSvg(bud)?'<div class="chart-box">'+budgetChartsSvg(bud)+'</div>':''}${bud.length?table(['Actividad','Recurso','Unidad','Cantidad','Veces','Costo unitario','Total','Tipo','Financiación','Soporte declarado','Referencia','Fecha'],bud.map(x=>[compact(x.activityText,28),x.description,x.unit,String(x.quantity),String(x.frequency),moneyRaw(x.unitCost),moneyRaw(x.totalCost),x.costType,x.fundingSource||'[POR VERIFICAR]',x.priceStatus||'[POR VERIFICAR]',x.priceSource||'[POR VERIFICAR]',x.priceDate||'[POR VERIFICAR]'])):'<p>[POR VERIFICAR]</p>'}</section>
+ <section class="section page-break"><div class="section-title"><span class="section-no">13</span><h2>Recursos y presupuesto</h2></div><div class="summary-grid"><div class="metric-card"><small>Total valorizado</small><b>${moneyRaw(bs.total)}</b></div><div class="metric-card"><small>Monetario</small><b>${moneyRaw(bs.monetary)}</b></div><div class="metric-card"><small>Aporte en especie</small><b>${moneyRaw(bs.inKind)}</b></div></div>${table(['Actividad','Tratamiento financiero'],currentBudgetTreatment().map(x=>[x.activityText,x.label]))}${budgetChartsSvg(bud)?'<div class="chart-box">'+budgetChartsSvg(bud)+'</div>':''}${bud.length?table(['Actividad','Recurso','Unidad','Cantidad','Veces','Costo unitario','Total','Tipo','Financiación','Soporte declarado','Referencia','Fecha'],bud.map(x=>[compact(x.activityText,28),x.description,x.unit,String(x.quantity),String(x.frequency),moneyRaw(x.unitCost),moneyRaw(x.totalCost),x.costType,x.fundingSource||'[POR VERIFICAR]',x.priceStatus||'[POR VERIFICAR]',x.priceSource||'[POR VERIFICAR]',x.priceDate||'[POR VERIFICAR]'])):'<p>[POR VERIFICAR]</p>'}</section>
  <section class="section"><div class="section-title"><span class="section-no">14</span><h2>Riesgos y respuestas</h2></div>${risks.length?table(['Origen','Riesgo','Probabilidad','Impacto','Nivel','Prevención','Contingencia','Responsable'],risks.map(x=>[[x.linkedObjectType,x.linkedObjectId].filter(Boolean).join(' · ')||'[POR VERIFICAR]',compact(x.event,30),x.probability,x.impact,x.riskLevel,compact(x.preventiveResponse,36),compact(x.contingencyResponse,36),x.owner])):'<p>[POR VERIFICAR]</p>'}</section>
  <section class="section"><div class="section-title"><span class="section-no">15</span><h2>Fuentes y anexos</h2></div><p>${esc(p(draft?.S04?.fuentes))}</p><small>Los vacíos conservan la marca [POR VERIFICAR].</small></section>
  <div class="doc-footer">${esc(DOC_FOOTER)}</div></body></html>`
@@ -135,6 +142,7 @@ function professionalDocumentPayload(){
   indicators:rows(window.fcGetIndicatorsSnapshot||window.fcGetIndicators).filter(x=>x.confirmed),
   schedule:rows(window.fcGetScheduleSnapshot||window.fcGetSchedule),
   budget:rows(window.fcGetBudgetSnapshot||window.fcGetBudget),
+  budget_activity_treatment:currentBudgetTreatment(),
   risks:rows(window.fcGetRiskSnapshot||window.fcGetRisks),
   problem_tree:problemNodes(),
   objective_tree:obj,
@@ -236,6 +244,7 @@ function reportParagraphs(){
  add('9. Actividades',rows(window.fcGetActivitiesSnapshot||window.fcGetActivities).filter(x=>x.confirmed).map(x=>x.id+' · '+p(compact(x.text,28))));
  add('10. Cronograma',rows(window.fcGetScheduleSnapshot||window.fcGetSchedule).map(x=>p(compact(x.activityText,28))+' | '+p(x.startDate)+' - '+p(x.endDate)+' | '+p(x.responsible)));
  add('11. Indicadores y metas',rows(window.fcGetIndicatorsSnapshot||window.fcGetIndicators).filter(x=>x.confirmed).map(x=>p(x.linkedType)+' · '+p(x.indicator)+' | Fórmula/criterio: '+p(x.formula)+' | Línea base: '+p(x.lineaBase)+' | Meta: '+p(x.meta)+' | Unidad: '+p(x.unidad)+' | Periodicidad: '+p(x.periodicidad)+' | Fuente: '+p(x.medioVerificacion)+' | Responsable: '+p(x.responsable)+' | Plazo: '+p(x.plazo)));
+ add('12. Tratamiento financiero por actividad',currentBudgetTreatment().map(x=>x.activityText+' | '+x.label));
  add('12. Presupuesto',rows(window.fcGetBudgetSnapshot||window.fcGetBudget).map(x=>p(x.activityText)+' | '+p(x.description)+' | '+moneyRaw(x.totalCost)));
  add('13. Riesgos',rows(window.fcGetRiskSnapshot||window.fcGetRisks).map(x=>p(compact(x.event,30))+' | '+p(x.riskLevel)+' | '+p(compact(x.preventiveResponse,36))));
  add('14. Fuentes',p(draft?.S04?.fuentes));
