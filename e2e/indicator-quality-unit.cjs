@@ -157,3 +157,25 @@ assert.equal(recovered.every(x=>!x.confirmed&&!x.stale&&x.verificationStatus==='
 assert.equal(restoredState.staleItems.filter(x=>x.restoredAt).length,2);
 assert.equal(reconcile().items.filter(x=>x.linkedId==='a').length,2);
 console.log('S12 source continuity: 3 transitions and 4 archival recovery scenarios PASS');
+
+const delStart=completion.indexOf('function archiveIndicatorsForDeletedActivity('),delEnd=completion.indexOf('function ensureS12()',delStart);
+assert.ok(delStart>=0&&delEnd>delStart);
+let deletionState={items:[{id:'i1',linkedType:'Actividad',linkedId:'a',confirmed:true,meta:'30'},{id:'i2',linkedType:'Resultado',linkedId:'a',confirmed:true,meta:'15'}],staleItems:[]};
+let deletionWrites=0,deletionSyncs=0;
+const deleteLinked=vm.runInNewContext(completion.slice(delStart,delEnd)+'\narchiveIndicatorsForDeletedActivity',{
+ read:()=>deletionState,write:(_,v)=>{deletionState=JSON.parse(JSON.stringify(v));deletionWrites++},sync:()=>{deletionSyncs++}
+});
+assert.equal(deleteLinked('a'),1);
+assert.equal(deletionState.items.length,1);
+assert.equal(deletionState.items[0].id,'i2');
+assert.equal(deletionState.staleItems[0].meta,'30');
+assert.equal(deletionState.staleItems[0].confirmed,false);
+assert.equal(deletionState.staleItems[0].previouslyConfirmed,true);
+assert.equal(deleteLinked('a'),0);
+assert.equal(deletionWrites,1);assert.equal(deletionSyncs,1);
+deletionState={items:[{id:'last',linkedType:'Actividad',linkedId:'last-a',meta:0,confirmed:true}],staleItems:[]};
+assert.equal(deleteLinked('last-a'),1);
+assert.equal(deletionState.items.length,0);
+assert.equal(deletionState.staleItems[0].meta,0);
+assert.equal(deleteLinked(''),0);
+console.log('S12 explicit deletion: 4 scenarios PASS');
