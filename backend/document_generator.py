@@ -6,12 +6,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 import math
+import base64
+from PIL import Image as PILImage
 import re
 import textwrap
 from xml.sax.saxutils import escape as xml_escape
 
 import matplotlib.pyplot as plt
-plt.style.use("grayscale")
+plt.style.use("default")
 plt.rcParams.update({"font.family": "serif", "font.serif": ["Times New Roman", "Liberation Serif", "DejaVu Serif"], "font.size": 10})
 from matplotlib.patches import FancyBboxPatch
 from matplotlib.ticker import FuncFormatter
@@ -480,6 +482,20 @@ def _wrap_node_text(value: Any, width: int = 38, max_lines: int = 5) -> str:
     return "\n".join(lines) or POR_VERIFICAR
 
 
+def _canonical_tree_image(encoded, nodes, title, target):
+    if not encoded:
+        return _tree_figure(nodes, title, target)
+    if not isinstance(encoded, str) or len(encoded) > 12000000:
+        raise ValueError("Invalid tree image size")
+    raw = base64.b64decode(encoded, validate=True)
+    with PILImage.open(BytesIO(raw)) as img:
+        if img.format != "PNG" or max(img.size) > 4001 or img.width * img.height > 16000000:
+            raise ValueError("Invalid tree image format")
+        img.load()
+        img.convert("RGB").save(target, format="PNG")
+    return target
+
+
 def _tree_figure(nodes: list[dict[str, Any]], title: str, target: Path) -> Path | None:
     """Render a legible tree with adaptive boxes and wrapped text.
 
@@ -590,7 +606,7 @@ def _vester_figure(vester: dict[str, Any], target: Path) -> Path | None:
     fig, ax = plt.subplots(figsize=(8.5, 5.6))
     ax.axvline(mx, color="#000000", ls="--", lw=1)
     ax.axhline(my, color="#000000", ls="--", lw=1)
-    ax.scatter(xs, ys, s=55)
+    ax.scatter(xs, ys, s=55, c=['#c0392b' if x >= mx and y >= my else '#2980b9' if x >= mx else '#d89a00' if y >= my else '#37a85b' for x,y in zip(xs,ys)])
     for i, (x, y) in enumerate(zip(xs, ys), 1):
         ax.annotate(f"P{i}", (x, y), xytext=(5, 5), textcoords="offset points", fontsize=8)
     ax.set_xlabel("Influencia")
@@ -616,7 +632,7 @@ def _gantt_figure(schedule: list[dict[str, Any]], target: Path) -> Path | None:
     fig, ax = plt.subplots(figsize=(10.5, fig_h))
     for i, (name, start, end) in enumerate(valid):
         width = max((end - start).days, 1)
-        ax.barh(i, width, left=start.toordinal(), height=.55)
+        ax.barh(i, width, left=start.toordinal(), height=.55, color=plt.get_cmap('tab10')(i % 10))
     ax.set_yticks(range(len(valid)))
     ax.set_yticklabels([_compact_text(v[0], 46) for v in valid], fontsize=7.5)
     ticks = ax.get_xticks()
@@ -644,7 +660,7 @@ def _budget_figure(budget: list[dict[str, Any]], target: Path) -> Path | None:
     items = sorted(sums.items(), key=lambda x: x[1], reverse=True)
     fig_h = max(3.5, .42 * len(items) + 1.4)
     fig, ax = plt.subplots(figsize=(9.5, fig_h))
-    ax.barh(range(len(items)), [v for _, v in items])
+    ax.barh(range(len(items)), [v for _, v in items], color=[plt.get_cmap('tab10')(i % 10) for i in range(len(items))])
     ax.set_yticks(range(len(items)))
     ax.set_yticklabels([_compact_text(k, 44) for k, _ in items], fontsize=7.5)
     ax.invert_yaxis()
@@ -674,7 +690,10 @@ def _docx_add_figure(
     p.paragraph_format.keep_together = True
     sec = doc.sections[-1]
     available = (sec.page_width - sec.left_margin - sec.right_margin) / 914400
-    p.add_run().add_picture(str(path), width=Inches(min(width_inches, available)))
+    with PILImage.open(path) as im:
+        ratio = im.height / im.width
+    max_height = (sec.page_height - sec.top_margin - sec.bottom_margin) / 914400 - 0.7
+    p.add_run().add_picture(str(path), width=Inches(min(width_inches, available, max_height / ratio)))
     p.add_run().add_break()
     cap = p.add_run(caption)
     cap.italic = True
@@ -722,8 +741,8 @@ def generate_docx(payload: dict[str, Any]) -> bytes:
         td = Path(td)
         figures = {
             "vester": _vester_figure(p["vester"], td / "vester.png"),
-            "problem": _tree_figure(p["problem_tree"], "Árbol de problemas", td / "problem_tree.png"),
-            "objective": _tree_figure(p["objective_tree"], "Árbol de objetivos", td / "objective_tree.png"),
+            "problem": _canonical_tree_image(payload.get("problem_tree_png"), p["problem_tree"], "Árbol de problemas", td / "problem_tree.png"),
+            "objective": _canonical_tree_image(payload.get("objective_tree_png"), p["objective_tree"], "Árbol de objetivos", td / "objective_tree.png"),
             "gantt": _gantt_figure(p["schedule"], td / "gantt.png"),
             "budget": _budget_figure(p["budget"], td / "budget.png"),
         }
@@ -952,8 +971,8 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
         td = Path(td)
         figs = {
             "vester": _vester_figure(p["vester"], td / "vester.png"),
-            "problem": _tree_figure(p["problem_tree"], "Árbol de problemas", td / "problem_tree.png"),
-            "objective": _tree_figure(p["objective_tree"], "Árbol de objetivos", td / "objective_tree.png"),
+            "problem": _canonical_tree_image(payload.get("problem_tree_png"), p["problem_tree"], "Árbol de problemas", td / "problem_tree.png"),
+            "objective": _canonical_tree_image(payload.get("objective_tree_png"), p["objective_tree"], "Árbol de objetivos", td / "objective_tree.png"),
             "gantt": _gantt_figure(p["schedule"], td / "gantt.png"),
             "budget": _budget_figure(p["budget"], td / "budget.png"),
         }
