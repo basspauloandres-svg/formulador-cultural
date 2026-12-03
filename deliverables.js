@@ -186,6 +186,8 @@ async function exportProfessionalDocument(kind,fallback,annex=false){
    announceDocumentGenerator({mode:'python',connected:true,message:'El proyecto cambió durante la preparación. Vuelve a generar el documento con los datos actuales.'});
    return false;
   }
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(snapshot));
+  payload.snapshot_id=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
   const body=JSON.stringify(payload);
   const request=async()=>{
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
