@@ -364,6 +364,27 @@ function indicatorGuidance(source,type,family,context={}){
  const labels={cumplimiento:'Cumplimiento',participacion:'Participación',calidad:'Calidad',producto:'Producto',oportunidad:'Oportunidad',eficiencia:'Eficiencia'};
  return {level:labels[candidate?.indicatorFamily]||'Indicador de ejecución',purpose:'Mide una dimensión concreta de la actividad real “'+t+'”. Este dato no demuestra por sí solo el cambio del proyecto.',question:'¿Cómo comprobaremos que “'+t+'” ocurrió como estaba previsto?',formulaHint:'El sistema propone una fórmula solo cuando puede derivarla de los datos ya registrados.',unitHint:'Usa una unidad pertinente a esta actividad.',suggestions:candidate?[candidate.indicator]:[],formulaExamples:(candidate?[candidate.formula]:[]).filter(x=>!/^\[POR/.test(x)),context:{activityText:t,resultText:result,objectiveText:objective,population,territory}}
 }
+function indicatorDimensionalIssues(x){
+ const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+ const name=norm(x.indicator),unit=norm(x.unidad),formula=norm(x.formula),base=norm(x.lineaBase),meta=norm(x.meta),issues=[];
+ const present=v=>!!v&&!/^\[por\s+(verificar|revisar|definir)\b/.test(v);
+ const percentUnit=/^(%|porcentaje(?:s)?|porcentual)$/.test(unit);
+ const countName=/^(?:numero|cantidad|conteo|total) de\b/.test(name);
+ const percentName=/^(?:porcentaje|proporcion porcentual) de\b/.test(name);
+ const percentFormula=/(?:×|\*|x)\s*100\b|^porcentaje de\b/.test(formula);
+ const countFormula=/^(?:conteo|numero|cantidad|total) de\b/.test(formula)&&!percentFormula&&!formula.includes('/');
+ const percentValue=v=>/\d\s*%|\bpor ciento\b/.test(v);
+ if(present(formula)&&/^(?:%|porcentaje|conteo|numero|cantidad|n\/a)$/.test(formula))issues.push('La fórmula o criterio es insuficiente: explica cómo se obtiene el dato.');
+ if(present(unit)&&countName&&percentUnit)issues.push('El nombre mide una cantidad y la unidad expresa porcentaje.');
+ if(present(unit)&&percentName&&!percentUnit)issues.push('El nombre expresa porcentaje y la unidad registrada es '+x.unidad+'.');
+ if(present(unit)&&percentFormula&&!percentUnit)issues.push('La fórmula produce un porcentaje, pero la unidad es '+x.unidad+'.');
+ if(percentFormula&&countName)issues.push('El nombre mide una cantidad, pero la fórmula produce un porcentaje.');
+ if(percentName&&countFormula)issues.push('El nombre expresa porcentaje, pero la fórmula es un conteo.');
+ if(present(unit)&&!percentUnit&&countFormula&&percentValue(base))issues.push('La línea base porcentual no corresponde al conteo definido.');
+ if(present(unit)&&!percentUnit&&percentValue(meta))issues.push('La meta contiene un porcentaje; aclara el valor en la unidad '+x.unidad+' y separa el cumplimiento porcentual si corresponde.');
+ if(present(unit)&&!percentUnit&&countName&&percentValue(base)&&!countFormula)issues.push('La línea base porcentual no corresponde al nombre de cantidad.');
+ return [...new Set(issues)];
+}
 function indicatorQuality(x){
  const missing=v=>!String(v??'').trim()||/^\s*\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b/i.test(String(v??''));
  const issues=[];
@@ -379,9 +400,10 @@ function indicatorQuality(x){
  const text=String(x.indicator||'').toLowerCase();
  if(x.linkedType==='Objetivo'&&/(número|cantidad|porcentaje) de (actividades|talleres|reuniones|sesiones)/i.test(text))issues.push('Este indicador parece medir ejecución, pero está asociado al objetivo general.');
  if(x.linkedType==='Resultado'&&/(número|cantidad) de (actividades|talleres|reuniones)/i.test(text))issues.push('Este indicador parece contar actividades y no el resultado alcanzado.');
+ issues.push(...indicatorDimensionalIssues(x));
  return {ok:issues.length===0,issues}
 }
 
 function isPlaceholder(v){return /^\s*\[POR\s+(REVISAR|VERIFICAR|DEFINIR)\b/i.test(String(v||''))}
-window.fcWriting={clean,compactPresentationText,resultWritingReview,objectiveProposals,objectiveWritingReview,looksLikeActivity,strategyProposals,resultProposal,activityProposals,activityGuidance,activityFromPlainLanguage,activityWritingReview,activitySynthesisFromResult,activityNeedsSynthesis,activityObjectFromResult,activitySufficiency,extractQuantity,indicatorBattery,indicatorProposal,indicatorGuidance,indicatorFieldAssist,indicatorFieldGuide,indicatorQuality,isPlaceholder};
+window.fcWriting={clean,compactPresentationText,resultWritingReview,objectiveProposals,objectiveWritingReview,looksLikeActivity,strategyProposals,resultProposal,activityProposals,activityGuidance,activityFromPlainLanguage,activityWritingReview,activitySynthesisFromResult,activityNeedsSynthesis,activityObjectFromResult,activitySufficiency,extractQuantity,indicatorBattery,indicatorProposal,indicatorGuidance,indicatorFieldAssist,indicatorFieldGuide,indicatorQuality,indicatorDimensionalIssues,isPlaceholder};
 })();
