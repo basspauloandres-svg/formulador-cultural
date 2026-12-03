@@ -1,0 +1,113 @@
+{
+  "source": "New synthetic cross-disciplinary challenge cases; authored before executing validator in this cycle; not external validation.",
+  "items": [
+    {
+      "id": "D01",
+      "indicator": "Número de funciones de danza realizadas",
+      "formula": "Conteo de funciones realizadas",
+      "unidad": "funciones",
+      "lineaBase": "0",
+      "meta": "12 funciones",
+      "expected": false
+    },
+    {
+      "id": "D02",
+      "indicator": "Porcentaje de bailarines que completan el proceso",
+      "formula": "Bailarines que completan / bailarines inscritos × 100",
+      "unidad": "%",
+      "lineaBase": "[POR VERIFICAR]",
+      "meta": "85 %",
+      "expected": false
+    },
+    {
+      "id": "T01",
+      "indicator": "Número de representaciones teatrales",
+      "formula": "Representaciones ejecutadas / representaciones previstas × 100",
+      "unidad": "representaciones",
+      "lineaBase": "0",
+      "meta": "8 representaciones",
+      "expected": true
+    },
+    {
+      "id": "T02",
+      "indicator": "Promedio de asistentes por función",
+      "formula": "Asistencias registradas / funciones realizadas",
+      "unidad": "personas por función",
+      "lineaBase": "[POR VERIFICAR]",
+      "meta": "45",
+      "expected": false
+    },
+    {
+      "id": "L01",
+      "indicator": "Porcentaje de lectores que participan en círculos de lectura",
+      "formula": "Criterios de avance cumplidos / criterios de avance definidos × 100",
+      "unidad": "%",
+      "lineaBase": "[POR VERIFICAR]",
+      "meta": "70 %",
+      "expected": true
+    },
+    {
+      "id": "L02",
+      "indicator": "Variación del número de textos publicados",
+      "formula": "Textos publicados al cierre − textos publicados en línea base",
+      "unidad": "textos",
+      "lineaBase": "[POR VERIFICAR]",
+      "meta": "10 textos",
+      "expected": false
+    },
+    {
+      "id": "P01",
+      "indicator": "Porcentaje de bienes patrimoniales inventariados",
+      "formula": "Bienes inventariados / bienes identificados × 100",
+      "unidad": "%",
+      "lineaBase": "0 bienes inventariados",
+      "meta": "80 %",
+      "expected": true
+    },
+    {
+      "id": "P02",
+      "indicator": "Número de testimonios orales documentados",
+      "formula": "Conteo de testimonios distintos documentados",
+      "unidad": "testimonios",
+      "lineaBase": "0",
+      "meta": "20 testimonios",
+      "expected": false
+    },
+    {
+      "id": "P03",
+      "indicator": "Porcentaje de bienes patrimoniales que cumplen criterios de conservación",
+      "formula": "Bienes que cumplen / bienes valorados × 100",
+      "unidad": "%",
+      "lineaBase": "40 %",
+      "meta": "110 %",
+      "expected": true
+    },
+    {
+      "id": "T03",
+      "indicator": "Incremento porcentual de asistentes a teatro",
+      "formula": "(Asistentes finales − asistentes iniciales) / asistentes iniciales × 100",
+      "unidad": "%",
+      "lineaBase": "[POR VERIFICAR]",
+      "meta": "150 %",
+      "expected": false
+    },
+    {
+      "id": "D03",
+      "indicator": "Porcentaje de bailarines que muestran mejora",
+      "formula": "Bailarines con mejora / bailarines valorados × 100",
+      "unidad": "%",
+      "lineaBase": "[POR VERIFICAR]",
+      "meta": "110 %",
+      "expected": true
+    },
+    {
+      "id": "L03",
+      "indicator": "Porcentaje de manuscritos revisados",
+      "formula": "Manuscritos revisados / manuscritos recibidos × 100",
+      "unidad": "%",
+      "lineaBase": "0 %",
+      "meta": "90 %",
+      "expected": false
+    }
+  ]
+}
