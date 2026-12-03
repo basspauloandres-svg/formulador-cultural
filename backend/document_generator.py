@@ -413,30 +413,53 @@ def _docx_source_entries(doc: Document, source_text: Any) -> None:
         p.add_run(entry)
 
 
-def _confirmed_budget_amount(row):
-    if row.get("confirmed") is not True or row.get("costType") not in ("Monetario", "Aporte en especie"):
+def _budget_amount(row):
+    if row.get("costType") not in ("Monetario", "Aporte en especie"):
+        return None
+    if any(not str(row.get(k) or "").strip() for k in ("description", "unit", "fundingSource")):
+        return None
+    if re.search(r"\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b", str(row["fundingSource"]), re.I):
         return None
     try:
         q, f, u, total = (float(row[k]) for k in ("quantity", "frequency", "unitCost", "totalCost"))
-        if not all(math.isfinite(v) for v in (q, f, u, total)) or q <= 0 or f <= 0 or u < 0 or abs(round(q*f*u, 2)-total) >= .005:
+        if not all(math.isfinite(v) for v in (q, f, u, total)) or q <= 0 or f <= 0 or u < 0 or abs(math.floor(q*f*u*100+.5)/100-total) >= .005:
             return None
         return total
     except (KeyError, ValueError, TypeError, OverflowError):
         return None
 
 
-def _docx_budget_summary(doc, budget):
-    totals = {"Monetario": 0.0, "Aporte en especie": 0.0}
-    pending = 0
+def _confirmed_budget_amount(row):
+    return _budget_amount(row) if row.get("confirmed") is True else None
+
+
+def _budget_state_label(row):
+    if _confirmed_budget_amount(row) is not None:
+        return "Confirmado"
+    return "Estimación sin confirmar" if _budget_amount(row) is not None else "Pendiente de valoración"
+
+
+def _budget_summary_rows(budget):
+    confirmed = {"Monetario": 0.0, "Aporte en especie": 0.0}
+    estimated = dict(confirmed)
+    unvalued = 0
     for row in budget:
-        value = _confirmed_budget_amount(row)
+        value = _budget_amount(row)
         if value is None:
-            pending += 1
+            unvalued += 1
         else:
-            totals[row["costType"]] += value
+            target = confirmed if row.get("confirmed") is True else estimated
+            target[row["costType"]] += value
     fmt = lambda v: "$ " + f"{v:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
-    _docx_table(doc, ["Concepto", "Valor confirmado"], [[k, fmt(v)] for k,v in totals.items()] + [["Total valorado", fmt(sum(totals.values()))]], [10.0, 7.4])
-    _docx_body_paragraph(doc, f"Recursos pendientes de confirmación: {pending}. Los valores pendientes se excluyen del total.")
+    body = [[k, fmt(confirmed[k]), fmt(estimated[k])] for k in confirmed]
+    body.append(["Total valorado", fmt(sum(confirmed.values())), fmt(sum(estimated.values()))])
+    return body, f"Recursos pendientes de valoración: {unvalued}. Las estimaciones sin confirmar se excluyen del total confirmado."
+
+
+def _docx_budget_summary(doc, budget):
+    body, note = _budget_summary_rows(budget)
+    _docx_table(doc, ["Concepto", "Confirmado", "Estimado sin confirmar"], body, [7.0, 5.2, 5.2])
+    _docx_body_paragraph(doc, note)
 
 
 def _docx_resource_entries(doc: Document, budget: list[dict[str, Any]]) -> None:
@@ -451,7 +474,7 @@ def _docx_resource_entries(doc: Document, budget: list[dict[str, Any]]) -> None:
             f"{activity} — Recurso: {description}; Unidad: {clean(item.get('unit'))}; "
             f"Cantidad: {clean(item.get('quantity'))}; Veces: {clean(item.get('frequency'))}; "
             f"Costo unitario: {clean(item.get('unitCost'))}; Total: {clean(item.get('totalCost'))}; "
-            f"Tipo: {clean(item.get('costType'))}; Financiación: {source}; "
+            f"Estado: {_budget_state_label(item)}; Tipo: {clean(item.get('costType'))}; Financiación: {source}; "
             f"Soporte de tarifa declarado: {clean(item.get('priceStatus'))}; "
             f"Referencia: {clean(item.get('priceSource'))}; Fecha: {clean(item.get('priceDate'))}."
         )
@@ -965,7 +988,7 @@ def _pdf_resource_entries(story: list[Any], budget: list[dict[str, Any]], styles
             f"Veces: {xml_escape(clean(item.get('frequency')))}; "
             f"Costo unitario: {xml_escape(clean(item.get('unitCost')))}; "
             f"Total: {xml_escape(clean(item.get('totalCost')))}; "
-            f"Tipo: {xml_escape(clean(item.get('costType')))}; "
+            f"Estado: {xml_escape(_budget_state_label(item))}; Tipo: {xml_escape(clean(item.get('costType')))}; "
             f"Financiación: {xml_escape(clean(item.get('fundingSource')))}; "
             f"Soporte de tarifa declarado: {xml_escape(clean(item.get('priceStatus')))}; "
             f"Referencia: {xml_escape(clean(item.get('priceSource')))}; "
@@ -1092,6 +1115,9 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
         story.append(_pdf_table(["Actividad","Inicio","Fin","Responsable","Frecuencia"], [[s.get("activityText"),s.get("startDate"),s.get("endDate"),s.get("responsible"),s.get("frequency")] for s in p["schedule"]], [75*mm,22*mm,22*mm,27*mm,20*mm]))
         story.append(PageBreak())
         add_h1("13. Recursos y presupuesto"); add_img(figs["budget"], "Figura 5. Distribución del presupuesto por actividad.")
+        budget_rows, budget_note = _budget_summary_rows(p["budget"])
+        story.append(_pdf_table(["Concepto", "Confirmado", "Estimado sin confirmar"], budget_rows, [65*mm, 45*mm, 45*mm]))
+        add_body(budget_note)
         story.append(Paragraph("13.1 Soportes de recursos", styles["FC_H2"]))
         _pdf_resource_entries(story, p["budget"], styles)
         add_h1("14. Riesgos y respuestas")
