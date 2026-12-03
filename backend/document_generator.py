@@ -993,7 +993,8 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
             if path and path.exists():
                 img = Image(str(path), width=width_mm * mm)
                 ratio = img.imageHeight / max(1, img.imageWidth)
-                img.drawHeight = width_mm * mm * ratio
+                img.drawWidth = min(width_mm * mm, 205 * mm / ratio)
+                img.drawHeight = img.drawWidth * ratio
                 block = [img]
                 if caption:
                     block += [Spacer(1, 2 * mm), Paragraph(xml_escape(caption), styles["FC_Small"])]
