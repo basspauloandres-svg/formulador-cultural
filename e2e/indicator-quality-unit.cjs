@@ -61,3 +61,18 @@ budgets[0].unit='refrigerios';assert.equal(status(resource),'AÚN NO EVALUABLE')
 budgets[0].unit='Taller';budgets[0].confirmed=false;assert.equal(status(resource),'AÚN NO EVALUABLE');
 delete window.fcWriting;assert.equal(status(dim),'AÚN NO EVALUABLE');
 console.log('S12-S16: 11 logical integration assertions PASS');
+
+const contextualCases=[
+ ['Mejora verificable de la capacidad económica de las familias para costear transporte y materiales educativos y artísticos','Resultado','familias','%'],
+ ['Fondo de remuneración mensual creado y contratos de prestación de servicios formalizados para sabedores tradicionales','Resultado','personas','personas'],
+ ['Incrementar la participación de niñas, niños y jóvenes en actividades estructuradas durante su tiempo libre, con acompañamiento adulto en los sectores de bajamar de Tumaco','Objetivo','niñas, niños y jóvenes','personas']
+];
+for(const [source,type,fragment,unit] of contextualCases){
+ const x=writing.indicatorBattery(source,type)[0];
+ assert.ok(x.indicator.includes(fragment));
+ assert.equal(x.unidad,unit);
+ assert.equal(x.meta,'[POR VERIFICAR]');
+ assert.equal(x.lineaBase,'[POR VERIFICAR]');
+ assert.equal(writing.indicatorDimensionalIssues(x).length,0);
+}
+console.log('S12 contextual proposals: 3 cases PASS');
