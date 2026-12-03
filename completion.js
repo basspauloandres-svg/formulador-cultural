@@ -558,7 +558,8 @@ function bindS12(s){
  if(!genericIndicator(x.indicator)&&!window.fcWriting?.isPlaceholder?.(x.indicator)&&!confirm('¿Reemplazar la definición actual por una propuesta? Los datos anteriores quedarán en el historial.'))return;
  b.disabled=true;status.textContent='Generando propuesta…';
  try{const {data}=await sb.auth.getSession();if(!data?.session?.access_token)throw Error('Inicia sesión.');
- const response=await fetch('/assistant/s12/indicator',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({source:String(x.linkedText||x.activityText||'').slice(0,600),level:String(x.linkedType||'Actividad'),family:String(x.indicatorFamily||'')})});
+ const ctx=indicatorHelp(x).context||{};
+ const response=await fetch('/assistant/s12/indicator',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({source:String(x.linkedText||x.activityText||'').slice(0,600),level:String(x.linkedType||'Actividad'),family:String(x.indicatorFamily||''),objective:String(ctx.objectiveText||'').slice(0,600),result:String(ctx.resultText||'').slice(0,600),activity:String(ctx.activityText||'').slice(0,600)})});
  const p=await response.json();if(!response.ok)throw Error(typeof p.detail==='string'?p.detail:'Asistencia no disponible.');
  if(!b.isConnected||window.fcLocalProjectId?.()!==project||JSON.stringify(read('S12'))!==snapshot)throw Error('El proyecto cambió. No se modificaron tus datos.');
  if(genericIndicator(p.indicator)||!p.unit||!p.verification)throw Error('Propuesta incompleta.');
