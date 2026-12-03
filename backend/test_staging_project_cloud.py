@@ -46,3 +46,25 @@ def test_hosted_staging_only_exposes_pinned_origin_with_publishable_key(monkeypa
     script = client.get("/app.js").text
     assert STAGING_SUPABASE_URL in script
     assert SUPABASE_URL not in script
+
+
+def test_password_link_page_is_isolated_and_never_serves_privileged_key(monkeypatch):
+    from assistant_pilot import STAGING_SUPABASE_URL
+    client = TestClient(app)
+    monkeypatch.setenv("VERTICE_AUTH_MODE", "isolated")
+    monkeypatch.setenv("VERTICE_TEST_SUPABASE_URL", STAGING_SUPABASE_URL)
+    monkeypatch.setenv("VERTICE_TEST_SUPABASE_PUBLIC_KEY", "sb_secret_not_for_browser")
+    assert client.get("/acceso").status_code == 404
+    assert client.get("/acceso.js").status_code == 404
+    monkeypatch.setenv("VERTICE_TEST_SUPABASE_PUBLIC_KEY", "sb_publishable_test")
+    response = client.get("/acceso")
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert f"connect-src {STAGING_SUPABASE_URL}/auth/v1/" in response.headers["Content-Security-Policy"]
+    assert "cdn.jsdelivr" not in response.text
+    assert 'href="/acceso"' in client.get("/").text
+    script = client.get("/acceso.js").text
+    assert STAGING_SUPABASE_URL in script and SUPABASE_URL not in script
+    assert "sb_publishable_test" in script and "sb_secret" not in script
+    assert "detectSessionInUrl:false" in client.get("/app.js").text
