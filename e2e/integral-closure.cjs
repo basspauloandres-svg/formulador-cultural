@@ -3,6 +3,7 @@ const {chromium}=require('@playwright/test');
 const assert=require('node:assert/strict');
 (async()=>{const browser=await chromium.launch();try{
  const page=await browser.newPage({reducedMotion:'reduce'});
+ page.setDefaultTimeout(10000);
  await page.route('**/*',r=>{const u=new URL(r.request().url());return u.origin==='http://127.0.0.1:8765'||u.hostname==='cdn.jsdelivr.net'?r.continue():r.abort()});
  await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded'});
  await page.locator('#vtContinueTop').click();
@@ -30,10 +31,13 @@ const assert=require('node:assert/strict');
    S16:{}
   });
   localStorage.setItem(storeKey,JSON.stringify(draft));
+  const withoutEvidence=window.fcGetReviewSnapshot();
+  window.fcGetEvidenceRecords=()=>[{id:'QA-E1',title:'Registro sintético de prueba',verification_status:'verificada'}];
   const review=window.fcGetReviewSnapshot();
-  return {ready:review.ready,states:review.states,checks:review.coh.checks,integrity:window.fcGetProjectIntegrityReport(),pending:review.absenceCount};
+  return {ready:review.ready,withoutEvidence:withoutEvidence.ready,states:review.states,checks:review.coh.checks,integrity:window.fcGetProjectIntegrityReport(),pending:review.absenceCount};
  });
  console.log('INTEGRAL_INITIAL',JSON.stringify(initial));
+ assert.equal(initial.withoutEvidence,false,'Structured evidence is required');
  assert.equal(initial.ready,true,'Synthetic complete state must be reviewable');
  await page.locator('#guidedJourney [data-code="S16"]').click();
  const pendingPanel=page.locator('.review-actions');
@@ -62,14 +66,38 @@ const assert=require('node:assert/strict');
  });
  await page.locator('#h01New').click();
  await page.waitForFunction(id=>typeof draft!=='undefined'&&window.fcLocalProjectId()!==id,original.id);
+ assert.match(await page.locator('#h01ActiveProject').innerText(),/0\/16 secciones con registro/);
  for(let i=1;i<=16;i++){
   const code='S'+String(i).padStart(2,'0');
-  await page.locator(`#guidedJourney [data-code="${code}"]`).click();
-  await page.waitForFunction(expected=>active===expected,code);
+  const target=page.locator(`#guidedJourney [data-code="${code}"]`);
+  if(code==='S08'){
+   const warning=page.waitForEvent('dialog').then(async dialog=>{
+    assert.match(dialog.message(),/Confirma el árbol de problemas/);
+    await dialog.dismiss();
+   });
+   await Promise.all([warning,target.click()]);
+   assert.equal(await page.evaluate(()=>active),'S07');
+   // Provide a reviewed synthetic tree so the participant can confirm the protected transition.
+   await page.evaluate(()=>{
+    draft.S07={tree_state:{nodes:[
+     {id:'QA-C',zone:'central',text:'Problema sintético',reviewed:true},
+     {id:'QA-D',zone:'direct_cause',text:'Causa sintética',parentId:'QA-C',reviewed:true},
+    ]}};
+   });
+   const confirmation=page.waitForEvent('dialog').then(async dialog=>{
+    assert.equal(dialog.type(),'confirm');
+    await dialog.accept();
+   });
+   await Promise.all([confirmation,target.click()]);
+  }else{
+   await target.click();
+  }
+  await page.waitForFunction(expected=>active===expected,code,{timeout:5000}).catch(async error=>{
+   throw new Error("Navegación a "+code+" dejó activa "+await page.evaluate(()=>active),{cause:error});
+  });
   const fields=await page.locator('#fields [data-field]').evaluateAll(elements=>elements.map(element=>element.value));
   assert.ok(fields.every(value=>!value.trim()),`${code} inherited a form value`);
  }
- assert.match(await page.locator('#h01ActiveProject').innerText(),/0\/16 secciones con registro/);
  assert.equal(await page.evaluate(()=>window.fcReviewApprovalCurrent()),false);
  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('vt-staging-evidence-v1')||'[]')),[]);
  await pendingPanel.getByText('Completa las secciones pendientes para continuar con la revisión.').waitFor();
@@ -138,10 +166,9 @@ const assert=require('node:assert/strict');
  await definition.fill('');
  await page.keyboard.type('Talleres realizados');
  assert.equal(await definition.inputValue(),'Talleres realizados');
- await page.locator('.indicator-tech-detail summary').click();
  const key=await definition.getAttribute('data-ind-field');
  const id=key.split(':')[0];
- const meta=page.locator('.indicator-tech-detail [data-ind-field="'+id+':meta"]');
+ const meta=page.locator('.indicator-card > .completion-grid [data-ind-field="'+id+':meta"]');
  await meta.fill('');
  await page.keyboard.type('35');
  assert.equal(await meta.inputValue(),'35');
@@ -151,6 +178,7 @@ const assert=require('node:assert/strict');
  await page.waitForFunction(id=>draft.S12.completion_state.items.some(i=>i.id===id&&i.confirmed&&i.meta==='35'),id);
  console.log('S12_KEYBOARD_APPROVAL_RELOAD_PASS');
  await page.locator('#guidedJourney [data-code="S11"]').click();
+ await page.getByText('Redactar desde mi propia idea',{exact:true}).click();
  const idea=page.getByRole('textbox',{name:'Tu idea'});
  const prepare=page.getByRole('button',{name:'Preparar mi actividad'});
  await idea.fill('');
@@ -170,27 +198,27 @@ const assert=require('node:assert/strict');
  await page.waitForFunction(text=>document.activeElement?.value===text,activityIdea);
  assert.equal(await prepare.isEnabled(),true);
  await prepare.click();
- assert.match(await page.getByRole('textbox',{name:'Actividad propuesta'}).inputValue(),/reservar.+ensamble/i);
+ assert.match(await page.getByRole('textbox',{name:'Actividad',exact:true}).inputValue(),/reservar.+ensamble/i);
  assert.equal(await page.getByRole('button',{name:'Aprobar esta actividad'}).isVisible(),true);
  console.log('S11_ACTIVITY_INPUT_AND_PASTE_PASS');
 
  // Regression: five independent approvals for the same confirmed result.
  const multiTexts=['Realizar seis talleres de ensamble','Organizar dos jornadas de práctica instrumental','Preparar materiales de formación musical','Realizar una muestra musical comunitaria','Registrar la asistencia a los talleres'];
  const approved=[];
+ const field=page.locator('[data-act-text]');
  for(let i=0;i<multiTexts.length;i++){
   if(i>0){
    await page.locator('#addAct').click();
-   assert.equal(await idea.evaluate(el=>el===document.activeElement),true,'New activity must receive keyboard focus');
+   assert.equal(await field.evaluate(el=>el===document.activeElement),true,'New activity must receive keyboard focus');
    assert.equal(await page.locator('#s11AddStatus').innerText(),'Actividad nueva añadida.');
-   const newId=await idea.getAttribute('data-act-plain');
+   const newId=await field.getAttribute('data-act-text');
    assert.ok(newId&&!approved.includes(newId),'Add must open a different activity');
    const typed='Tumaco';
    await page.keyboard.type(typed);
-   assert.equal(await idea.inputValue(),typed);
+   assert.equal(await field.inputValue(),typed);
    const previousTexts=await page.evaluate(ids=>ids.map(id=>draft.S11.completion_state.items.find(a=>a.id===id)?.text),approved);
    assert.deepEqual(previousTexts,multiTexts.slice(0,i),'Typing into the new activity must preserve the previous activities');
   }
-  const field=page.locator('[data-act-text]');
   await field.fill(multiTexts[i]);
   const button=page.locator('[data-act-confirm]');
   const activityId=await button.getAttribute('data-act-confirm');

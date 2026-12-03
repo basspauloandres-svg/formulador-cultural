@@ -11,7 +11,7 @@ function objectives(){try{return (draft?.S09?.objectives_state?.items||[]).filte
 function causes(){try{return (draft?.S07?.tree_state?.nodes||[]).filter(x=>x.zone==='direct_cause'||x.zone==='indirect_cause')}catch{return []}}
 function days(n,u){const x=Math.max(1,Number(n)||1);return u==='weeks'?x*7:u==='months'?x*30:x}
 function endDate(start,n,u){if(!start)return '';const d=new Date(start+'T12:00:00');if(Number.isNaN(+d))return '';d.setDate(d.getDate()+days(n,u)-1);return d.toISOString().slice(0,10)}
-function money(n){return new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(n)||0)}
+function money(n){return new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(n)||0)}
 function compactLabel(v,maxWords=28){return window.fcWriting?.compactPresentationText?window.fcWriting.compactPresentationText(v,maxWords):String(v||'').trim()}
 function riskWritingIssues(r){
  const limits={event:30,effect:30,preventiveResponse:36,contingencyResponse:36},issues=[];
@@ -210,10 +210,39 @@ function renderS14(){
  if(!a)return;
  host.querySelectorAll('[data-budget-jump]').forEach(b=>b.onclick=()=>{cursors.S14=Number(b.dataset.budgetJump);renderS14()});
  host.querySelectorAll('[data-budget-status]').forEach(b=>b.onclick=()=>{const next=b.dataset.budgetStatus;if(s.activityStatus[a.id]===next)return;s.activityStatus[a.id]=next;for(const item of items){item.confirmed=false;if(['cost','inkind'].includes(b.dataset.budgetStatus))item.costType=b.dataset.budgetStatus==='inkind'?'Aporte en especie':'Monetario'}if(['cost','inkind','mixed'].includes(b.dataset.budgetStatus)&&!items.length)addBudgetItem(s,a);write('S14','budget_state',s);sync('S14');renderS14()});
- host.querySelectorAll('[data-item]').forEach(row=>{const i=s.items.find(x=>x.id===row.dataset.item);row.querySelectorAll('[data-bi]').forEach(el=>el.onchange=()=>{const field=el.dataset.bi,changed=String(i[field]??'')!==el.value;i[field]=el.value;if(changed&&['description','unit','unitCost','resourceType','costType'].includes(field))i.priceStatus='pending';if(s.activityStatus[a.id]==='inkind')i.costType='Aporte en especie';else if(s.activityStatus[a.id]==='cost')i.costType='Monetario';recalc(i);i.confirmed=budgetItemReady(i);write('S14','budget_state',s);renderS14()})});
+ host.querySelectorAll('[data-item]').forEach(row=>{const i=s.items.find(x=>x.id===row.dataset.item);row.querySelectorAll('[data-bi]').forEach(el=>el.onchange=()=>{const field=el.dataset.bi,changed=String(i[field]??'')!==el.value;i[field]=el.value;if(changed&&['description','unit','unitCost','resourceType','costType'].includes(field))i.priceStatus='pending';if(s.activityStatus[a.id]==='inkind')i.costType='Aporte en especie';else if(s.activityStatus[a.id]==='cost')i.costType='Monetario';recalc(i);if(changed)i.confirmed=false;write('S14','budget_state',s);renderS14()})});
  host.querySelectorAll('[data-remove-bi]').forEach(b=>b.onclick=()=>{s.items=s.items.filter(x=>x.id!==b.dataset.removeBi);write('S14','budget_state',s);renderS14()});
  $('#addBudgetItem')&&($('#addBudgetItem').onclick=()=>{addBudgetItem(s,a);write('S14','budget_state',s);renderS14()});
- $('#confirmBudgetActivity').onclick=()=>{const st=s.activityStatus[a.id],its=(s.items||[]).filter(x=>x.activityId===a.id);if(!st||st==='pending'){alert('Define primero cómo se cubrirán los recursos.');return}if(['cost','inkind','mixed'].includes(st)&&!its.length){alert('Añade al menos un recurso o elige “Sin costo adicional”.');return}if(['cost','inkind','mixed'].includes(st)&&its.some(x=>!x.confirmed||!budgetItemReady(x))){alert('Falta completar: '+its.map((x,n)=>'Recurso '+(n+1)+': '+(budgetMissing(x).join(', ')||'confirmación pendiente')).join('; '));return}if(st==='mixed'&&(!its.some(x=>x.costType==='Monetario')||!its.some(x=>x.costType==='Aporte en especie'))){alert('Registra por separado al menos un recurso monetario y un aporte en especie.');return}write('S14','budget_state',s);sync('S14');renderS14()};
+ $('#confirmBudgetActivity').onclick=()=>{
+  const status=s.activityStatus[a.id];
+  const resources=(s.items||[]).filter(item=>item.activityId===a.id);
+  if(!status||status==='pending'){
+   alert('Define primero cómo se cubrirán los recursos.');
+   return;
+  }
+  if(status!=='nocost'){
+   if(!resources.length){
+    alert('Añade al menos un recurso o elige “Sin costo adicional”.');
+    return;
+   }
+   const incomplete=resources.flatMap((item,index)=>{
+    const missing=[...budgetMissing(item),...rateMissing(item)];
+    return missing.length?['Recurso '+(index+1)+': '+missing.join(', ')]:[];
+   });
+   if(incomplete.length){
+    alert('Falta completar: '+incomplete.join('; '));
+    return;
+   }
+   if(status==='mixed'&&(!resources.some(item=>item.costType==='Monetario')||!resources.some(item=>item.costType==='Aporte en especie'))){
+    alert('Registra por separado al menos un recurso monetario y un aporte en especie.');
+    return;
+   }
+   resources.forEach(item=>{recalc(item);item.confirmed=true});
+  }
+  write('S14','budget_state',s);
+  sync('S14');
+  renderS14();
+ };
  $('#budPrev').onclick=()=>{cursors.S14=Math.max(0,cursors.S14-1);renderS14()};$('#budNext').onclick=()=>{if(cursors.S14>=acts.length-1){sync('S14');window.fcNavigate?.('S15');return}cursors.S14++;renderS14()}
 }
 function riskTargets(){
@@ -285,6 +314,7 @@ function renderS15(){
 }
 function mount(){const c=($('#counter')?.textContent||'').slice(0,3);if(c==='S13'&&!$('#fields .plan-wrap'))renderS13();else if(c==='S14'&&!$('#fields .plan-wrap'))renderS14();else if(c==='S15'&&!$('#fields .plan-wrap'))renderS15()}
 window.fcGetSchedule=()=>scheduleState().items||[];window.fcGetScheduleIssues=()=>scheduleIssues(scheduleState());window.fcGetScheduleIssuesSnapshot=()=>scheduleIssues(read('S13','schedule_state')||{});window.fcGetBudget=()=>activeBudgetItems(budgetState());window.fcGetBudgetState=()=>budgetState();window.fcGetBudgetSummary=()=>budgetSummary(budgetState());window.fcGetRisks=()=>riskState().items||[];window.fcGetRiskState=()=>riskState();window.fcGetScheduleSnapshot=()=>JSON.parse(JSON.stringify(read('S13','schedule_state').items||[]));window.fcGetBudgetSnapshot=()=>JSON.parse(JSON.stringify(activeBudgetItems(read('S14','budget_state')||{})));window.fcGetBudgetStateSnapshot=()=>JSON.parse(JSON.stringify(read('S14','budget_state')||{}));window.fcGetRiskSnapshot=()=>JSON.parse(JSON.stringify(read('S15','risk_state').items||[]));window.fcGetRiskStateSnapshot=()=>JSON.parse(JSON.stringify(read('S15','risk_state')||{}));window.fcGetBudgetSummarySnapshot=()=>budgetSummary(read('S14','budget_state')||{});
+window.fcGetConfirmedBudgetSnapshot=()=>JSON.parse(JSON.stringify(confirmedBudgetItems(read('S14','budget_state')||{})));
 window.fcBudgetAudit=state=>{const s=JSON.parse(JSON.stringify(state||{}));return {summary:budgetSummary(s),breakdown:budgetBreakdown(s),items:(s.items||[]).map(i=>{recalc(i);return {id:i.id,ready:budgetItemReady(i),calculated:i.totalCost}})}};
 const style=document.createElement('style');style.textContent='.plan-wrap{display:grid;gap:12px}.plan-note,.plan-card,.plan-alert,.plan-summary{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}.plan-note{background:#f8fafb}.plan-note p,.plan-alert p{margin:5px 0;color:var(--muted)}.plan-progress{font-size:.82rem;color:var(--muted)}.plan-card h3{margin:4px 0 12px;font-size:1.05rem}.plan-card small{color:var(--muted)}.plan-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.plan-grid label{display:grid;gap:5px;font-size:.84rem;font-weight:650}.plan-grid input,.plan-grid select,.plan-grid textarea{width:100%;border:1px solid #b8c2cc;border-radius:9px;padding:9px;font:inherit;background:#fff}.plan-grid textarea{min-height:70px}.inline{display:grid;grid-template-columns:1fr 1fr;gap:6px}.dep-list{display:grid;gap:6px;margin-top:8px}.schedule-order-panel{border:1px solid var(--line);border-radius:12px;padding:12px;background:#f7fbf8;display:grid;gap:10px}.schedule-order-panel p{margin:4px 0;color:var(--muted)}.schedule-order-list{display:grid;gap:6px}.schedule-order-list article{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:9px;padding:8px;background:#fff}.order-index{width:28px;height:28px;border-radius:999px;display:grid;place-items:center;background:#eef4f0;font-weight:800}.schedule-order-list small{display:block;color:var(--muted);margin-top:2px}.order-actions{display:flex;gap:5px}.order-actions button{min-width:34px}.dependency-detail{grid-column:1/-1;border-top:1px solid var(--line);padding-top:8px}.plan-result,.risk-level{margin:10px 0;padding:9px;background:#f8fafb;border-radius:9px}.plan-card button,.plan-nav button,.choice-row button,.resource-row button{border:1px solid #aeb8c2;background:#fff;border-radius:9px;padding:9px 11px;font:inherit}.plan-card button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}.risk-finish-box{border:1px solid #dbe6df;border-radius:12px;padding:12px;background:#f7fbf8;display:grid;gap:7px}.risk-finish-box.pending{background:#fff8df;border-color:#eadc9b}.risk-finish-box p{margin:0;color:var(--muted)}.risk-finish-box button{justify-self:start;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:9px;padding:10px 13px;font:inherit;font-weight:750}.plan-nav{display:flex;justify-content:space-between;gap:8px}.choice-row{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 12px}.choice-row button.selected{background:#eef5ff;border-color:#52606d;font-weight:750}.resource-row{border-top:1px solid var(--line);padding:12px 0}.budget-field-help,.budget-general-help{font-weight:400}.budget-field-help{margin-top:2px}.budget-field-help summary,.budget-general-help summary{cursor:pointer;color:#176b49;font-weight:750}.budget-field-help p,.budget-general-help p{margin:5px 0;color:var(--muted);font-size:.8rem;line-height:1.35}.budget-general-help{margin-top:9px;border-top:1px solid var(--line);padding-top:8px}.plan-result small{display:block;color:var(--muted);margin-top:3px;font-weight:400}.budget-totals{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.budget-totals div{border:1px solid var(--line);border-radius:10px;padding:10px}.budget-totals small{display:block;color:var(--muted)}.budget-totals strong{display:block;margin-top:4px}.table-scroll{overflow:auto}.table-scroll table{width:100%;border-collapse:collapse}.table-scroll th,.table-scroll td{border:1px solid var(--line);padding:7px;text-align:left;font-size:.8rem}.gantt{display:grid;gap:7px;margin:12px 0}.gantt-row{display:grid;grid-template-columns:70px 1fr 180px;gap:8px;align-items:center}.gantt-row>div{height:18px;background:#edf0f3;border-radius:999px;position:relative;overflow:hidden}.gantt-row i{position:absolute;top:0;height:100%;background:#52606d;border-radius:999px}.gantt-row small{color:var(--muted)}.muted{color:var(--muted)}.plan-alert{background:#fff8df;border-color:#eadc9b}@media(max-width:700px){.plan-grid,.budget-totals{grid-template-columns:1fr}.plan-nav,.choice-row{display:grid}.plan-nav button,.choice-row button{width:100%}}';document.head.appendChild(style);
 new MutationObserver(mount).observe(document.body,{subtree:true,childList:true});mount();

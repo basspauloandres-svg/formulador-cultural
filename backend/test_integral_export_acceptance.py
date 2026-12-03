@@ -26,9 +26,9 @@ def document_text_docx(data):
     return normalized(" ".join(parts))
 
 
-def document_text_pdf(data):
+def document_text_pdf(data, minimum_pages=2):
     doc = PdfReader(BytesIO(data))
-    assert len(doc.pages) >= 2, "El PDF debe contener más de una página"
+    assert len(doc.pages) >= minimum_pages
     return normalized(" ".join(page.extract_text() or "" for page in doc.pages))
 
 
@@ -103,8 +103,7 @@ def test_integral_project_exports_cover_core_methodological_chain():
         "12. Cronograma",
         "13. Recursos y presupuesto",
         "14. Riesgos y respuestas",
-        "15. Coherencia y trazabilidad",
-        "16. Fuentes y anexos",
+        "15. Fuentes y anexos",
     ]
     for fmt, data in (("PDF", pdf), ("DOCX", docx)):
         text = document_text_pdf(data) if fmt == "PDF" else document_text_docx(data)
@@ -113,3 +112,8 @@ def test_integral_project_exports_cover_core_methodological_chain():
         for heading in headings:
             assert heading in text, f"{fmt}: falta el apartado '{heading}'"
 
+
+    annex = {**payload, "document_kind": "methodological_annex"}
+    for text in (document_text_pdf(generate_pdf(annex), minimum_pages=1), document_text_docx(generate_docx(annex))):
+        assert "2. Coherencia y trazabilidad" in text
+        assert "3. Advertencias de integridad" in text

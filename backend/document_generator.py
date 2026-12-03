@@ -156,6 +156,7 @@ def normalized_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "indicators": rows(payload.get("indicators")),
         "schedule": rows(payload.get("schedule")),
         "budget": rows(payload.get("budget")),
+        "budget_activity_treatment": _budget_treatment_rows(payload),
         "risks": rows(payload.get("risks")),
         "problem_tree": rows(payload.get("problem_tree")),
         "objective_tree": rows(payload.get("objective_tree")),
@@ -416,6 +417,26 @@ def _docx_source_entries(doc: Document, source_text: Any) -> None:
         p.add_run(entry)
 
 
+def _budget_treatment_rows(payload):
+    labels = {
+        "nocost": "Sin costo adicional",
+        "pending": "Pendiente de definición",
+        "cost": "Tiene costos",
+        "inkind": "Aporte en especie",
+        "mixed": "Costos y aportes en especie",
+    }
+    treatment = {
+        str(item.get("activityId")): labels.get(str(item.get("status")), labels["pending"])
+        for item in rows(payload.get("budget_activity_treatment"))
+        if isinstance(item, dict) and item.get("activityId")
+    }
+    return [
+        [clean(activity.get("text")), treatment[str(activity["id"])]]
+        for activity in rows(payload.get("activities"))
+        if isinstance(activity, dict) and str(activity.get("id")) in treatment
+    ]
+
+
 def _budget_amount(row):
     if row.get("costType") not in ("Monetario", "Aporte en especie"):
         return None
@@ -442,6 +463,10 @@ def _budget_state_label(row):
     return "Estimación sin confirmar" if _budget_amount(row) is not None else "Pendiente de valoración"
 
 
+def _format_cop(value):
+    return f"{value:,.2f}".translate(str.maketrans(",.", ".,"))
+
+
 def _budget_summary_rows(budget):
     confirmed = {"Monetario": 0.0, "Aporte en especie": 0.0}
     estimated = dict(confirmed)
@@ -453,7 +478,7 @@ def _budget_summary_rows(budget):
         else:
             target = confirmed if row.get("confirmed") is True else estimated
             target[row["costType"]] += value
-    fmt = lambda v: "$ " + f"{v:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    fmt = lambda v: "$ " + _format_cop(v)
     body = [[k, fmt(confirmed[k]), fmt(estimated[k])] for k in confirmed]
     body.append(["Total valorado", fmt(sum(confirmed.values())), fmt(sum(estimated.values()))])
     return body, f"Recursos pendientes de valoración: {unvalued}. Las estimaciones sin confirmar se excluyen del total confirmado."
@@ -670,17 +695,14 @@ def _gantt_figure(schedule: list[dict[str, Any]], target: Path) -> Path | None:
 
 
 def _budget_figure(budget: list[dict[str, Any]], target: Path) -> Path | None:
-    sums: dict[str, float] = {}
+    sums: dict[tuple[str, str], float] = {}
     for row in budget:
-        if _confirmed_budget_amount(row) is None:
-            continue
-        value = _confirmed_budget_amount(row)
-        try:
-            amount = float(value)
-        except Exception:
+        amount = _confirmed_budget_amount(row)
+        if amount is None or amount <= 0:
             continue
         label = clean(row.get("activityText") or row.get("description"))
-        sums[label] = sums.get(label, 0.0) + amount
+        key = str(row.get("activityId") or label), label
+        sums[key] = sums.get(key, 0.0) + amount
     if not sums:
         return None
     items = sorted(sums.items(), key=lambda x: x[1], reverse=True)
@@ -688,11 +710,11 @@ def _budget_figure(budget: list[dict[str, Any]], target: Path) -> Path | None:
     fig, ax = plt.subplots(figsize=(9.5, fig_h))
     ax.barh(range(len(items)), [v for _, v in items], color=[plt.get_cmap('tab10')(i % 10) for i in range(len(items))])
     ax.set_yticks(range(len(items)))
-    ax.set_yticklabels([_compact_text(k, 44) for k, _ in items], fontsize=7.5)
+    ax.set_yticklabels([_compact_text(k[1], 44) for k, _ in items], fontsize=7.5)
     ax.invert_yaxis()
     ax.set_title("Distribución del presupuesto por actividad")
     ax.set_xlabel("Valor")
-    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}".replace(",", ".")))
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: _format_cop(v)))
     ax.grid(axis="x", alpha=.15)
     fig.tight_layout()
     return _save_figure(fig, target)
@@ -813,7 +835,7 @@ def generate_docx(payload: dict[str, Any]) -> bytes:
             ("5. Priorización de situaciones · Matriz Vester", lambda: (
                 _docx_body_paragraph(doc, p["observed_situations"], "Situaciones registradas en S05. "),
                 _docx_add_figure(doc, figures["vester"], "Figura 1. Plano de influencia y dependencia de la matriz Vester."),
-                _docx_table(doc, ["Situación", "Influencia", "Dependencia", "Clasificación"], vester_rows) if vester_rows else None,
+                _docx_table(doc, ["Situación", "Influencia", "Dependencia", "Clasificación"], vester_rows) if vester_rows else _docx_body_paragraph(doc, POR_VERIFICAR),
             )),
             ("6. Planteamiento del problema", lambda: (_docx_body_paragraph(doc, p["problem"]), _docx_body_paragraph(doc, p["problem_description"], "Descripción sustentada: "), _docx_add_figure(doc, figures["problem"], "Figura 2. Árbol de problemas.", width_inches=6.45, standalone=False))),
             ("7. Objetivos", lambda: (
@@ -837,6 +859,8 @@ def generate_docx(payload: dict[str, Any]) -> bytes:
             ("13. Recursos y presupuesto", lambda: (
                 _docx_add_figure(doc, figures["budget"], "Figura 5. Distribución del presupuesto por actividad."),
                 _docx_budget_summary(doc, p["budget"]),
+                _docx_table(doc, ["Actividad", "Tratamiento financiero"], p["budget_activity_treatment"])
+                if p["budget_activity_treatment"] else None,
                 doc.add_heading("13.1 Soportes de recursos", level=2),
                 _docx_resource_entries(doc, p["budget"])
             )),
@@ -1096,6 +1120,8 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
             story.append(_pdf_table(["Situación", "Influencia", "Dependencia", "Clasificación"],
                                     [[r.get("text"), r.get("influence"), r.get("dependence"), r.get("quadrant")] for r in p["vester"]["rows"]],
                                     [85*mm, 25*mm, 25*mm, 28*mm]))
+        else:
+            add_body(POR_VERIFICAR)
         story.append(PageBreak())
         add_h1("6. Planteamiento del problema"); add_body(p["problem"]); add_body("Descripción sustentada: " + p["problem_description"]); add_img(figs["problem"], "Figura 2. Árbol de problemas.")
         story.append(PageBreak())
@@ -1124,6 +1150,8 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
         budget_rows, budget_note = _budget_summary_rows(p["budget"])
         story.append(_pdf_table(["Concepto", "Confirmado", "Estimado sin confirmar"], budget_rows, [65*mm, 45*mm, 45*mm]))
         add_body(budget_note)
+        if p["budget_activity_treatment"]:
+            story.append(_pdf_table(["Actividad", "Tratamiento financiero"], p["budget_activity_treatment"], [105*mm, 60*mm]))
         story.append(Paragraph("13.1 Soportes de recursos", styles["FC_H2"]))
         _pdf_resource_entries(story, p["budget"], styles)
         add_h1("14. Riesgos y respuestas")

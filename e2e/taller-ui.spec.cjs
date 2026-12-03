@@ -160,6 +160,7 @@ for (const fixture of [
     return route.abort();
   });
   await page.goto('/',{waitUntil:'domcontentloaded'});
+  await page.locator('#vtContinueTop').click();
   const data={
    S01:['nombre_del_proyecto',fixture.title],
    S02:['territorio_o_lugar_de_intervencion',fixture.id==='C03'?'Granada, departamento por verificar':'Municipio sintético de prueba'],

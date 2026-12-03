@@ -3,7 +3,7 @@ let evidenceRequested=false;
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 function arr(fn){try{return fn?.()||[]}catch{return []}}
 function pct(a,b){return b?Math.round(a/b*100):0}
-function money(v){return new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(v)||0)}
+function money(v){return new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(v)||0)}
 function snapshot(){
  const ps=window.fcGetProjectSnapshot?.()||null;
  const codes=Array.from({length:15},(_,i)=>'S'+String(i+1).padStart(2,'0')),states=codes.map(c=>({code:c,status:window.fcSectionStatus?.(c)||'missing'}));

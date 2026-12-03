@@ -38,5 +38,5 @@ if(src['planning.js'].includes("host.querySelectorAll('[data-risk]').forEach(el=
 if(!src['planning.js'].includes("Falta completar: "))fail('Confirmar riesgo no explica qué campos faltan');
 if(!src['tree.js'].includes("scrollIntoView({behavior:'smooth',block:'center'})"))fail('La ayuda de S07 no lleva visualmente a la respuesta');
 if(src['simple_tree_ui.js'].includes("querySelector('[data-tree-phase=\"review\"]')?.click()"))fail('El botón Continuar de S07 vuelve a abrir una revisión técnica oculta en vez de avanzar');
-if(!src['simple_tree_ui.js'].includes("Continuar al problema central"))fail('S07 no explica a qué sección avanza el botón principal');
+if(!src['simple_tree_ui.js'].includes("Aprobar árbol y continuar a S08"))fail('S07 no explica a qué sección avanza el botón principal');
 if(!process.exitCode)console.log('Button contract audit OK');

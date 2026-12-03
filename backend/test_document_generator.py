@@ -52,10 +52,13 @@ def sample_payload():
             "unitCost": 500000,
             "totalCost": 3000000,
             "costType": "Monetario",
+            "fundingSource": "Recursos propios de prueba",
+            "confirmed": True,
         }],
         "risks": [{
             "linkedObjectType": "Actividad",
             "linkedObjectId": "A1",
+            "linkedObjectText": "Realizar seis talleres.",
             "event": "Retraso documental",
             "probability": "Media",
             "impact": "Alto",
@@ -102,14 +105,15 @@ def test_docx_has_all_sections_footer_and_graphics():
         assert "Registro sintético de situaciones observadas." in xml
         assert "Clasificación" in xml
         assert "Pasivo" in xml
-        assert "Actividad · A1" in xml
+        assert "Actividad · Realizar seis talleres." in xml
+        assert "Actividad · A1" not in xml
         assert "11. Indicadores y metas" in xml
         assert "12. Cronograma" in xml
         assert "13. Recursos y presupuesto" in xml
         assert "13.1 Soportes de recursos" in xml
         assert "11.2 Fichas técnicas de indicadores" in xml
         assert "Recurso:" in xml
-        assert "16. Fuentes y anexos" in xml
+        assert "15. Fuentes y anexos" in xml
         media = [n for n in names if n.startswith("word/media/")]
         assert len(media) >= 5
 
@@ -184,7 +188,7 @@ def test_docx_sources_are_not_one_continuous_paragraph():
     data = generate_docx(payload)
     with ZipFile(BytesIO(data)) as z:
         xml = z.read("word/document.xml").decode("utf-8")
-        assert "16. Fuentes y anexos" in xml
+        assert "15. Fuentes y anexos" in xml
         root = ET.fromstring(xml)
         ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
         paragraphs = ["".join(t.text or "" for t in p.findall(".//w:t", ns)) for p in root.findall(".//w:p", ns)]
@@ -195,9 +199,9 @@ def test_docx_sources_are_not_one_continuous_paragraph():
         assert "Figura 3. Árbol de objetivos." in xml
 
 
-def test_cover_is_clean_and_territory_moves_to_content():
+def test_institutional_cover_includes_identification():
     payload = sample_payload()
-    payload["territory"] = "Texto territorial que no debe aparecer en portada."
+    payload["territory"] = "Territorio de prueba en portada."
     data = generate_docx(payload)
     with ZipFile(BytesIO(data)) as z:
         xml = z.read("word/document.xml").decode("utf-8")
@@ -205,9 +209,12 @@ def test_cover_is_clean_and_territory_moves_to_content():
         ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
         paragraphs = ["".join(t.text or "" for t in p.findall(".//w:t", ns)) for p in root.findall(".//w:p", ns)]
         assert payload["title"] in paragraphs
-        assert "Entidad / organización: Entidad de prueba" in paragraphs
-        assert "Responsable: Paulo Olarte" in paragraphs
-        assert "Territorio: Texto territorial que no debe aparecer en portada." not in paragraphs
+        assert paragraphs[:8] == [
+            "FORMULACIÓN DE PROYECTOS CULTURALES", payload["title"],
+            "ORGANIZACIÓN PROPONENTE", payload["entity"],
+            "RESPONSABLE DEL PROYECTO", payload["responsible"],
+            "TERRITORIO", payload["territory"],
+        ]
         assert "FORMATO ESTÁNDAR DE PROYECTO CULTURAL" not in xml
 
 
@@ -294,14 +301,20 @@ def test_pending_diagnostic_is_present_in_docx_and_pdf():
         xml = z.read("word/document.xml").decode("utf-8")
         assert "Proyecto en revisión" in xml
         assert "Descripción sustentada de prueba." in xml
+        assert "AÚN NO EVALUABLE" not in xml
+    annex = {**payload, "document_kind": "methodological_annex"}
+    with ZipFile(BytesIO(generate_docx(annex))) as z:
+        xml = z.read("word/document.xml").decode("utf-8")
         assert "AÚN NO EVALUABLE" in xml
         assert "REQUIERE AJUSTE" in xml
-    pdf = generate_pdf(payload)
-    assert b"%PDF" in pdf[:8]
+    from pypdf import PdfReader
+
+    pdf_text = " ".join(page.extract_text() for page in PdfReader(BytesIO(generate_pdf(annex))).pages)
+    assert "AÚN NO EVALUABLE" in pdf_text and "REQUIERE AJUSTE" in pdf_text
 
 
 def test_document_layout_and_integrity_appendices():
-    payload = sample_payload()
+    payload = {**sample_payload(), "document_kind": "methodological_annex"}
     payload["integrity_issues"] = [{"section": "S15", "kind": "EVALUACION_CAUSA_HUERFANA", "id": "cause:p14d50h", "reference": "cause:p14d50h"}]
     payload["historical_alternatives"] = [{"id": "A1", "text": "Alternativa archivada"}]
     docx = generate_docx(payload)
@@ -318,7 +331,7 @@ def test_document_layout_and_integrity_appendices():
 
 
 def test_historical_alternative_versions_preserved_in_generated_documents():
-    payload = sample_payload()
+    payload = {**sample_payload(), "document_kind": "methodological_annex"}
     payload["historical_alternatives"] = [
         {"id": "A1", "text": "Alternativa primera version", "archiveReason": "origen_anterior", "archivedAt": "2026-10-08", "sourceIds": ["p1"], "note": "Nota original"},
         {"id": "A1", "text": "Alternativa segunda version", "archiveReason": "sin_objetivo_especifico_confirmado", "archivedAt": "2026-10-09", "sourceIds": ["p11qo4h5"], "note": "PF02-NOTA-ALTERNATIVA"},
@@ -352,3 +365,22 @@ def test_export_preserves_cost_source_distinct_from_financing():
         for item in ("COTIZACION QA 2025","2025-01-01","documented_estimate","FONDO QA"):
             assert item in xml
     assert generate_pdf(payload).startswith(b"%PDF")
+
+
+def test_financial_treatment_survives_word_and_pdf_generation():
+    from pypdf import PdfReader
+
+    payload = sample_payload()
+    payload["budget"] = []
+    payload["budget_activity_treatment"] = [
+        {"activityId": "A1", "activityText": "Realizar seis talleres.", "status": "nocost"},
+        {"activityId": "unknown", "activityText": "Actividad huérfana", "status": "cost"},
+    ]
+    word = generate_docx(payload)
+    pdf = generate_pdf(payload)
+    with ZipFile(BytesIO(word)) as archive:
+        document = archive.read("word/document.xml").decode()
+    pdf_text = " ".join(page.extract_text() for page in PdfReader(BytesIO(pdf)).pages)
+    for output in (document, pdf_text):
+        assert "Sin costo adicional" in output
+        assert "Actividad huérfana" not in output
