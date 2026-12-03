@@ -251,3 +251,21 @@ Rama `dev/2026-12-03-methodological-validation`. Punto de partida verificado en 
 Reproducción del candidato: `python -m pytest -q backend`; `node e2e/integral-closure.cjs` sobre el servidor aislado en el puerto 8765; `FC_E2E_URL=http://127.0.0.1:8775 node e2e/methodological-budget-export.cjs` contra el mismo tipo de servidor; `npx playwright test --config playwright.config.cjs -g 'Q07/P01'` con la URL local. El ensayo S14 → S16 descargó con HTTP 200 el proyecto DOCX (70.208 bytes), proyecto PDF (65.664), anexo DOCX (40.179) y anexo PDF (8.630). Se verificó el contenido textual con las pruebas del generador. Se ejecutó Chromium en el entorno de Work con tráfico del aplicativo restringido al servidor local. Los ensayos sintéticos acreditan el comportamiento observado y no la suficiencia de los datos para una convocatoria.
 
 **Auditoría abierta — INSUFFICIENT_EVIDENCE para el cierre integral.** Quedan pendientes la equivalencia institucional de contingencia, la comprobación de fuentes y aislamiento autenticado para la configuración objetivo, la capacidad operativa y la revisión humana independiente de Q07. Ningún cambio se aplicó en Supabase, Render, Staging o producción.
+
+
+## S12 — ampliación de la auditoría del 3 de diciembre de 2026
+
+Candidata funcional: `61d4c741f0a756b1771b708d25e82ad8a94fcc54`. Caché: `25b9d11bc782bcc6923c43c0a49e21368caffa95`. Solo rama de desarrollo.
+
+| ID | Prioridad | Evidencia / corrección | Prueba y resultado observado | Estado |
+|---|---|---|---|---|
+| VTX-007 | P1 | Incompatibilidades de fórmula, unidad, meta, línea base y población. Reglas en semantic_writing.js; commits bd0a138, e6b3ac7, db91c4c, 619846b, 72c9a9d. | Documento sintético Tumaco: 13 alertas esperadas de 15 registros, 13 detectadas; dos sin alerta dimensional, no implica validez completa. | PASS lógico, pendiente aceptación independiente |
+| VTX-008 | P1 | Metas divergentes, comparación de recursos y plazos. Advertencias no equivalen a prueba de suficiencia financiera; commits 7043171, 1c1bbd0. | Cuatro casos presupuestarios aislados PASS; reconciliación efectiva de cronograma y persistencia pendientes. | PARCIAL |
+| VTX-S12-01 | P1 | Asistencia compatible, conservación de datos, cambios de aprobación, conservación de indicadores personalizados: 3cd894a, 80fc40a, f87b549, be09a5b. | Cuatro transiciones de aprobación aisladas PASS; conservación de indicadores y recuperación en navegador pendientes. | PARCIAL |
+| VTX-S12-02 | P1 | Validación compartida y trazabilidad S12/S16: 86b261f, d33498e. | Siete controles de integración lógica PASS, incluido validador ausente; falta ejecución integral de interfaz y documentos. | PARCIAL |
+| VTX-S12-03 | P1 | Propuestas contextuales y clasificación: 68d892f, db91c4c. | Tres casos contextuales PASS; revisión humana de pertinencia pendiente. | PARCIAL |
+| VTX-S12-QA | P1 | Suite e2e/indicator-quality-unit.cjs y dos fixtures sintéticos. Commit 61d4c74. | 73 casos PASS en ejecución JavaScript con adaptadores de dependencias; 12 casos de disciplinas PASS en Node.js 22.16.0 real, sobre fragmento recuperado (6660 caracteres UTF-16, FNV-1a 489849714 coincidente). No equivale a ejecución de la suite completa nativa. | PARCIAL |
+
+Ruta alternativa ante bloqueo DNS: recuperar archivos por conector GitHub con ref fijada, reconstruir localmente y contrastar integridad antes de ejecutar. La descarga de ZIP por codeload.github.com falló por DNS en el entorno actual; Node y Chromium disponibles. Ejecutar `node e2e/indicator-quality-unit.cjs` sobre copia completa y después los recorridos locales documentados arriba. No activar servicios, workflows de pago ni despliegues para resolver la limitación.
+
+Los casos transversales se probaron inicialmente 10/12 y después de ajustar reglas 12/12; se consideran regresión de desarrollo, no muestra independiente. Mantener S12 abierto hasta recuperar y comprobar indicadores, ejecutar navegador, validar exportaciones y contrastar con casos independientes. Los hallazgos VTX-009 a VTX-015 y las puertas de seguridad/capacidad previas siguen pendientes de auditoría integral. Sin despliegues de esta candidata ni intervención en cuentas, Supabase o producción.
