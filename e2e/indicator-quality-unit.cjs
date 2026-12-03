@@ -118,3 +118,42 @@ console.log('S12 Tumaco document: 15 cases and 3 negative controls PASS');
 const cross=JSON.parse(fs.readFileSync(path.join(root,'e2e','fixtures','s12-cross-disciplinary-indicators.json'),'utf8'));
 for(const x of cross.items)assert.equal(!!writing.indicatorDimensionalIssues(x).length,x.expected,x.id);
 console.log('S12 cross-disciplinary challenge: 12 cases PASS');
+
+const rsStart=completion.indexOf('function indicatorProposal('),rsEnd=completion.indexOf('function sync(',rsStart);
+assert.ok(rsStart>=0&&rsEnd>rsStart);
+const rsCode=completion.slice(rsStart,rsEnd).replace(/function indicatorSources\(\)\{[\s\S]*?\n\}/,'function indicatorSources(){return confirmedActivities()}');
+let rsState={items:[],sourceSignature:'initial'};
+let rsSources=[{type:'Actividad',source:{id:'a',text:'Realizar talleres'}}];
+const rsWindow={fcWriting:{indicatorBattery:()=>[{indicatorFamily:'cumplimiento',indicator:'Porcentaje de talleres',verificationSuggestions:['Actas']}],isPlaceholder:v=>String(v).startsWith('[POR')}};
+const reconcile=vm.runInNewContext(rsCode+'\nensureS12',{
+ window:rsWindow,read:()=>rsState,write:(_,v)=>{rsState=JSON.parse(JSON.stringify(v))},
+ indicatorQuality:()=>({ok:true}),confirmedActivities:()=>rsSources,draft:{}
+});
+reconcile();
+const principal=rsState.items[0];
+Object.assign(principal,{indicator:'Número de talleres',confirmed:true,meta:'30 talleres',formula:'Conteo',unidad:'talleres',verificationSuggestions:['Registro propio']});
+const originalId=principal.id;
+rsSources.push({type:'Actividad',source:{id:'b',text:'Crear archivo'}});
+let current=reconcile().items.find(x=>x.id===originalId);
+assert.equal(current.meta,'30 talleres');assert.equal(current.confirmed,true);assert.equal(current.verificationSuggestions[0],'Registro propio');
+rsSources[0].source.text='Realizar encuentros';
+current=reconcile().items.find(x=>x.id===originalId);
+assert.equal(current.confirmed,false);assert.equal(current.meta,'30 talleres');assert.equal(current.verificationSuggestions[0],'Registro propio');
+rsState.items.push({...current,id:'custom-a',indicatorId:'custom-a',indicatorFamily:'personalizado',meta:'15 talleres',confirmed:true});
+rsSources=rsSources.filter(x=>x.source.id!=='a');
+let restoredState=reconcile();
+assert.equal(restoredState.items.some(x=>x.linkedId==='a'),false);
+assert.equal(restoredState.staleItems.filter(x=>x.linkedId==='a').length,2);
+rsSources.push({type:'Actividad',source:{id:'c',text:'Realizar encuentros'}});
+restoredState=reconcile();
+assert.equal(restoredState.items.some(x=>x.id===originalId||x.id==='custom-a'),false);
+rsSources.push({type:'Actividad',source:{id:'a',text:'Realizar encuentros'}});
+restoredState=reconcile();
+const recovered=restoredState.items.filter(x=>x.linkedId==='a');
+assert.equal(recovered.length,2);
+assert.equal(recovered.find(x=>x.id===originalId).meta,'30 talleres');
+assert.equal(recovered.find(x=>x.id==='custom-a').meta,'15 talleres');
+assert.equal(recovered.every(x=>!x.confirmed&&!x.stale&&x.verificationStatus==='REQUIERE_REVISIÓN'),true);
+assert.equal(restoredState.staleItems.filter(x=>x.restoredAt).length,2);
+assert.equal(reconcile().items.filter(x=>x.linkedId==='a').length,2);
+console.log('S12 source continuity: 3 transitions and 4 archival recovery scenarios PASS');
