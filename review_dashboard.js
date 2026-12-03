@@ -63,7 +63,7 @@ function pendingAdvice(x){
  }
  return parts.join('')
 }
-function guidedResolution(check){return (check.assistance||[]).map(a=>'<div class="review-pending-card"><div><b>'+esc(a.label)+'</b><p>'+esc(a.explanation)+'</p><ol>'+a.options.map(o=>'<li><strong>'+esc(o.label)+':</strong> '+esc(o.guidance)+'</li>').join('')+'</ol></div>'+(a.indicatorId?'<button type="button" data-focus-indicator="'+esc(a.indicatorId)+'">Abrir indicador y ajustar</button>':'<button type="button" data-jump="'+esc(a.section)+'">Revisar sección</button>')+'</div>').join('')}
+function guidedResolution(check){return (check.assistance||[]).map(a=>'<div class="review-pending-card"><div><b>'+esc(a.label)+'</b><p>'+esc(a.explanation)+'</p>'+(a.context?.length?'<details open><summary>Datos recuperados del proyecto</summary><ul>'+a.context.map(c=>'<li><strong>'+esc(c.section+' · '+c.label)+':</strong> '+esc(c.value)+'</li>').join('')+'</ul></details>':'')+'<ol>'+a.options.map(o=>'<li><strong>'+esc(o.label)+':</strong> '+esc(o.guidance)+'</li>').join('')+'</ol></div>'+(a.indicatorId?'<button type="button" data-focus-indicator="'+esc(a.indicatorId)+'">Abrir indicador y ajustar</button>':'<button type="button" data-jump="'+esc(a.section)+'">Revisar sección</button>')+'</div>').join('')}
 function render(){
  const c=$('#counter')?.textContent||'';if(!c.startsWith('S16'))return;const host=$('#fields');if(!host)return;const s=snapshot(),rv=draft?.S16?.review_state||{};
  const integrity=window.fcGetProjectIntegrityReport?.()||{ok:false,issues:[]};
