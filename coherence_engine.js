@@ -99,6 +99,14 @@ for(const c of out)for(const a of c.assistance||[]){
  else if(activityStatus[link]&&activityStatus[link]!=='pending')for(const b of bud.filter(x=>x.activityId===link&&x.confirmed))if(b.description)context.push({section:'S14',label:'Recurso confirmado',value:b.description});
  }
  a.context=context;
+ if(c.label==='Compatibilidad dimensional de indicadores'){
+ const f=String(i.formula||''),m=String(i.meta||'').trim();
+ const percentFormula=/(?:×|\*|x)\s*100\b/i.test(f),percentMeta=/^\d+(?:[.,]\d+)?\s*%$/.test(m);
+ a.proposals=[];
+ if(percentFormula&&percentMeta)a.proposals.push({label:'Conservar medición porcentual',changes:[{field:'unidad',before:i.unidad,after:'porcentaje'}],reason:'La fórmula y la meta ya expresan porcentajes. Comprueba que el nombre del indicador corresponda al cumplimiento porcentual.',requiresConfirmation:true});
+ else if(percentFormula)a.proposals.push({label:'Revisar medición porcentual',changes:[{field:'unidad',before:i.unidad,after:'porcentaje'}],reason:'La fórmula expresa porcentaje; la meta requiere definición explícita antes de confirmar.',requiresConfirmation:true,blockedBy:['meta']});
+ }
+
 }
 return out}
 function report(){const cs=checks(),evals=cs,weight=s=>s==='COHERENTE'?1:s==='COHERENTE CON DATOS PENDIENTES'?0.5:0,total=evals.reduce((a,x)=>a+weight(x.status),0),score=evals.length?Math.round(total/evals.length*100):0;const dims={};for(const c of evals){dims[c.dimension]=dims[c.dimension]||{total:0,points:0};dims[c.dimension].total++;dims[c.dimension].points+=weight(c.status)}return {score,checks:cs,structuralComplete:cs.every(x=>x.status==='COHERENTE'),qualityValidated:false,dimensions:Object.entries(dims).map(([name,v])=>({name,score:Math.round(v.points/v.total*100),...v}))}}
