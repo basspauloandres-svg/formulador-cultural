@@ -74,7 +74,7 @@ def health():
     return {
         "status": "ok", "mode": "editorial-review-local",
         "candidate": os.getenv("RENDER_GIT_COMMIT") or None,
-        "cloud": isolated_project_cloud(), "generative_ai": configured(), "auth": "existing-account-only",
+        "cloud": isolated_project_cloud(), "generative_ai": configured(), "auth": "password-and-email-links" if isolated_project_cloud() else "existing-account-only",
         "metered_document_search": False,
     }
 
@@ -96,9 +96,41 @@ def index():
         if url != STAGING_SUPABASE_URL:
             html = html.replace("</head>", '<script>window.FC_ISOLATED_LEGACY_PROJECTS=true;</script></head>', 1)
         headers = {**HEADERS, "Content-Security-Policy": POLICY.replace(SUPABASE_URL + "/auth/v1/", url)}
+        html = replace_once(html, '<button id="loginBtn">', '<a href="/acceso">Recuperar contraseña</a><button id="loginBtn">')
         html = html.replace("Guardado local independiente · Acceso a IA con cuenta existente",
                             "Guardado local y sincronización con cuenta de Staging")
     return HTMLResponse(html, headers=headers)
+
+def account_page_headers():
+    if not isolated_project_cloud():
+        raise HTTPException(404, "Acceso de Staging no configurado.")
+    return {
+        **HEADERS,
+        "Content-Security-Policy": (
+            "default-src 'none'; script-src 'self'; style-src 'self'; "
+            f"connect-src {isolated_auth_url()}/auth/v1/; "
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        ),
+    }
+
+
+@app.get("/acceso", response_class=HTMLResponse)
+def account_page():
+    headers = account_page_headers()
+    return HTMLResponse((ROOT / "staging-account.html").read_text(encoding="utf-8"), headers=headers)
+
+
+@app.get("/acceso.js")
+def account_script():
+    headers = account_page_headers()
+    configuration = dumps({
+        "origin": isolated_auth_url(),
+        "key": os.environ["VERTICE_TEST_SUPABASE_PUBLIC_KEY"],
+    })
+    script = (ROOT / "staging-account.js").read_text(encoding="utf-8")
+    return Response("const authConfig = " + configuration + ";\n" + script,
+                    media_type="text/javascript", headers=headers)
+
 
 app.add_api_route("/documents/docx", document_docx, methods=["POST"])
 app.add_api_route("/documents/pdf", document_pdf, methods=["POST"])

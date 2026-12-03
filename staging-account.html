@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Acceso a VÉRTICE Staging</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/acceso.js" defer></script>
+</head>
+<body>
+  <main class="panel">
+    <h1>Acceso a VÉRTICE Staging</h1>
+    <p id="account-status" role="status" aria-live="polite"></p>
+    <form id="recover" hidden>
+      <label for="recover-email">Correo de tu cuenta</label>
+      <input id="recover-email" type="email" autocomplete="email" required>
+      <button class="primary">Solicitar enlace de recuperación</button>
+    </form>
+    <form id="set-password" hidden>
+      <label for="new-password">Nueva contraseña</label>
+      <input id="new-password" type="password" autocomplete="new-password" minlength="8" required>
+      <label for="repeat-password">Confirma la contraseña</label>
+      <input id="repeat-password" type="password" autocomplete="new-password" minlength="8" required>
+      <button class="primary">Guardar contraseña</button>
+    </form>
+    <p><a href="/">Volver a VÉRTICE</a></p>
+  </main>
+</body>
+</html>
