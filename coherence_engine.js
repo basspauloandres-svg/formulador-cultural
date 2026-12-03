@@ -77,7 +77,20 @@ const norm=v=>String(v??'').trim().toLowerCase().replace(/\s+/g,' ');
 const groups=new Map();
 for(const x of confirmedInd){const link=x.linkedId||x.activityId||x.resultId||x.objectiveId;if(!link||pendingValue(x.indicator)||pendingValue(x.meta))continue;const key=JSON.stringify([x.linkedType||'Actividad',link,norm(x.indicator),norm(x.unidad),norm(x.formula),norm(x.plazo)]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(x);}
 const conflicts=[...groups.values()].filter(g=>new Set(g.map(x=>norm(x.meta))).size>1);
+const candidateGroups=new Map();
+const measureName=v=>norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[.,;:]+$/,'').replace(/\s+/g,' ');
+for(const x of confirmedInd){
+ const link=x.linkedId||x.activityId||x.resultId||x.objectiveId;
+ if(!link||pendingValue(x.indicator)||pendingValue(x.meta)||pendingValue(x.unidad))continue;
+ const key=JSON.stringify([x.linkedType||'Actividad',link,measureName(x.indicator),measureName(x.unidad),measureName(x.plazo)]);
+ if(!candidateGroups.has(key))candidateGroups.set(key,[]);
+ candidateGroups.get(key).push(x);
+}
+const potentialConflicts=[...candidateGroups.values()].filter(g=>new Set(g.map(x=>norm(x.meta))).size>1&&new Set(g.map(x=>norm(x.formula))).size>1);
+
 add('Cómo comprobar avances','Metas de indicadores equivalentes',confirmedInd.length>0&&!conflicts.length,conflicts.length?conflicts.map(g=>g[0].indicator+': '+[...new Set(g.map(x=>x.meta))].join(' / ')).join(' · ')+'; revisa si corresponden a mediciones distintas.':confirmedInd.length?'Sin metas divergentes en indicadores de igual definición, vínculo, fórmula, unidad y plazo.':'No hay indicadores confirmados.',!confirmedInd.length?'AÚN NO EVALUABLE':undefined);
+add('Cómo comprobar avances','Metas potencialmente divergentes',confirmedInd.length>0&&!potentialConflicts.length,potentialConflicts.length?potentialConflicts.map(g=>g[0].indicator+': '+g.map(x=>x.meta).join(' / ')).join(' · ')+'; las fórmulas difieren, por lo que se requiere distinguir alcance y medición.':confirmedInd.length?'Sin divergencias adicionales detectadas por coincidencia explícita de nombre, vínculo, unidad y plazo.':'No hay indicadores confirmados.',!confirmedInd.length?'AÚN NO EVALUABLE':potentialConflicts.length?'REQUIERE AJUSTE':'COHERENTE');
+out[out.length-1].advisory=true;
 const isoDate=v=>{const t=String(v||'').trim();if(!/^\d{4}-\d{2}-\d{2}$/.test(t))return null;const d=new Date(t+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===t?t:null};
 const temporalPairs=confirmedInd.filter(i=>(i.linkedType||'Actividad')==='Actividad').flatMap(i=>{const t=sch.find(x=>x.confirmed&&x.activityId===(i.linkedId||i.activityId));const deadline=isoDate(i.plazo),start=isoDate(t?.startDate);return deadline&&start?[{i,t,deadline,start}]:[]});
 const early=temporalPairs.filter(p=>p.deadline<p.start);
@@ -85,6 +98,8 @@ add('Tiempo','Plazos de indicadores y cronograma',temporalPairs.length>0&&!early
 const temporal=out[out.length-1];temporal.advisory=temporal.status==='AÚN NO EVALUABLE';temporal.assistance=early.map(({i,deadline,start})=>({section:'S12',indicatorId:i.id||i.indicatorId,label:i.indicator||'Indicador',explanation:'Plazo S12: '+deadline+'; inicio S13: '+start+'.',options:[{label:'Medición previa',guidance:'Si corresponde a una línea base o preparación, aclara su función en la definición.'},{label:'Medición de ejecución',guidance:'Contrasta el plazo con el cronograma y registra la fecha respaldada por la planificación.'}],requiresConfirmation:true}));
 const dimensional=out.find(x=>x.label==='Compatibilidad dimensional de indicadores');
 dimensional.assistance=incompatible.map(x=>({section:'S12',indicatorId:x.id||x.indicatorId,label:x.indicator||'Indicador',explanation:dimensionalIssues(x).join(' '),options:[{label:'Medir cantidad',guidance:'Usa un conteo de los elementos realmente observados; conserva la unidad de cantidad y contrasta la meta con la actividad.'},{label:'Medir cumplimiento porcentual',guidance:'Usa porcentaje como unidad; identifica numerador, denominador y meta porcentual a partir de los datos del proyecto.'}],requiresConfirmation:true}));
+const potentialCheck=out.find(x=>x.label==='Metas potencialmente divergentes');
+potentialCheck.assistance=potentialConflicts.flatMap(g=>g.map(x=>({section:'S12',indicatorId:x.id||x.indicatorId,label:x.indicator,explanation:'Coinciden el nombre, vínculo, unidad y plazo, pero difieren fórmula y meta: '+g.map(y=>y.meta+' ('+y.formula+')').join(' / '),options:[{label:'Mediciones distintas',guidance:'Aclara el objeto, alcance o criterio de cada medición.'},{label:'Una misma medición',guidance:'Contrasta las metas y conserva la respaldada por el proyecto.'}],requiresConfirmation:true})));
 const targetCheck=out.find(x=>x.label==='Metas de indicadores equivalentes');
 targetCheck.assistance=conflicts.flatMap(g=>g.map(x=>({section:'S12',indicatorId:x.id||x.indicatorId,label:x.indicator,explanation:'Existen metas diferentes para una medición equivalente: '+g.map(y=>y.meta).join(' / '),options:[{label:'Una misma medición',guidance:'Contrasta las metas con la actividad, cronograma y presupuesto; conserva la meta respaldada.'},{label:'Mediciones distintas',guidance:'Aclara población, periodo o alcance en la definición y fórmula.'}],requiresConfirmation:true})));
 for(const c of out){if(c.status==='COHERENTE'||c.assistance?.length)continue;
