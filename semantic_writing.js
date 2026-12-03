@@ -292,7 +292,11 @@ function indicatorBattery(source,type,context={}){
  if(type==='Resultado'){
   const access=/ampliaci[oó]n verificable del acceso a|mejora verificable del acceso a|mayor acceso a/i.test(t);
   const change=/mejora|aprendizaje|desempeño|dominio|capacidad|formativ/i.test(t);
-  if(access){
+  if(/mejora\s+(?:verificable\s+)?de la capacidad econ[oó]mica de las familias/i.test(t)){
+   add({indicatorFamily:'resultado_cambio',indicator:'Porcentaje de familias con mejora verificable en su capacidad económica para cubrir los gastos definidos en el resultado.',formula:'(Familias con mejora verificada / familias con valoración inicial y final comparable) × 100',unidad:'%',verificationSuggestions:['Valoraciones familiares iniciales y finales','Registros comparables de gastos e ingresos']});
+  }else if(/fondo de remuneraci[oó]n.+contratos.+formalizados/i.test(t)){
+   add({indicatorFamily:'resultado',indicator:'Número de personas vinculadas mediante contrato formalizado y con pago acreditado a través del fondo.',formula:'Conteo de personas distintas que cumplen simultáneamente los criterios de contrato formalizado y pago acreditado',unidad:'personas',verificationSuggestions:['Contratos formalizados','Registros de pagos del fondo']});
+  }else if(access){
    const m=t.match(/acceso a\s+(.+?)(?:\s+para\s+(.+))?$/i),resource=clean(m?.[1]||'los procesos definidos'),target=clean(m?.[2]||'la población vinculada').replace(/^algunas?\s+/i,'');
    add({indicatorFamily:'resultado_acceso',indicator:baseIndicator(t,'Resultado'),formula:'Número de '+target+' con acceso registrado a '+resource+' en seguimiento − número de '+target+' con acceso registrado a '+resource+' en la línea base',unidad:target,verificationSuggestions:['Registros de inscripción o participación','Listas de asistencia','Informe de seguimiento del acceso']});
   }else add({indicatorFamily:change?'resultado_cambio':'resultado',indicator:baseIndicator(t,'Resultado'),formula:change?'(Participantes con mejora verificada / participantes valorados) × 100':'(Criterios de logro cumplidos / criterios de logro definidos) × 100',unidad:'%',verificationSuggestions:change?['Instrumento de valoración inicial y final','Rúbrica de seguimiento']:['Informe de resultados','Registro del producto o resultado','Lista de chequeo de criterios de logro']});
@@ -302,6 +306,9 @@ function indicatorBattery(source,type,context={}){
   if(participation){
    const m=t.match(/incrementar la participación(?: de .+?)? en (.+)$/i),scope=clean(m?.[1]||'los espacios definidos');
    add({indicatorFamily:'objetivo_participacion',indicator:baseIndicator(t,'Objetivo'),formula:'Número de '+scope+' con participación registrada en seguimiento − número de '+scope+' con participación registrada en la línea base',unidad:'espacios de participación',verificationSuggestions:['Registros de inscripción o participación','Certificaciones o constancias de participación','Informes de participación']});
+  }else if(/^incrementar la participaci[oó]n de (.+?) en (.+)$/i.test(t)){
+   const m=t.match(/^incrementar la participaci[oó]n de (.+?) en (.+)$/i),population=clean(m[1]),scope=clean(m[2]).replace(/[.]$/,'');
+   add({indicatorFamily:'objetivo_cambio',indicator:'Variación del número de '+population+' con participación registrada en '+scope+' respecto de la línea base.',formula:'Conteo de personas distintas de la población definida con participación registrada en seguimiento − conteo comparable en la línea base',unidad:'personas',verificationSuggestions:['Registros de participación inicial y final','Registros de asistencia con identificación de participantes y periodos comparables']});
   }else add({indicatorFamily:'objetivo_cambio',indicator:baseIndicator(t,'Objetivo'),formula:'(Criterios de avance cumplidos / criterios de avance definidos) × 100',unidad:'%',verificationSuggestions:['Fuente de seguimiento del objetivo','Matriz de seguimiento de criterios de avance']});
  }
  return items.length?items:[{...common,indicatorFamily:'pendiente',indicator:'[POR REVISAR]',formula:'[POR VERIFICAR]',unidad:'[POR VERIFICAR]',lineaBase:'[POR VERIFICAR]',meta:'[POR VERIFICAR]',medioVerificacion:'[POR VERIFICAR]',periodicidad:'[POR VERIFICAR]',responsable:'[POR VERIFICAR]',plazo:'[POR VERIFICAR]',verificationSuggestions:[]}]
