@@ -269,3 +269,20 @@ Candidata funcional: `61d4c741f0a756b1771b708d25e82ad8a94fcc54`. Caché: `25b9d1
 Ruta alternativa ante bloqueo DNS: recuperar archivos por conector GitHub con ref fijada, reconstruir localmente y contrastar integridad antes de ejecutar. La descarga de ZIP por codeload.github.com falló por DNS en el entorno actual; Node y Chromium disponibles. Ejecutar `node e2e/indicator-quality-unit.cjs` sobre copia completa y después los recorridos locales documentados arriba. No activar servicios, workflows de pago ni despliegues para resolver la limitación.
 
 Los casos transversales se probaron inicialmente 10/12 y después de ajustar reglas 12/12; se consideran regresión de desarrollo, no muestra independiente. Mantener S12 abierto hasta recuperar y comprobar indicadores, ejecutar navegador, validar exportaciones y contrastar con casos independientes. Los hallazgos VTX-009 a VTX-015 y las puertas de seguridad/capacidad previas siguen pendientes de auditoría integral. Sin despliegues de esta candidata ni intervención en cuentas, Supabase o producción.
+
+
+## Candidata de cierre S12 — actualización
+
+Código y caché de candidata: `405d93a9ebdda3034e77d5f8518b06344af7591f`.
+
+| Control | Evidencia | Estado |
+|---|---|---|
+| Continuidad de indicadores | 72dc9c7, 7739d32, a228c1a; pruebas permanentes 66a6b38, d8fe85d. Conservación de datos, restauración por identidad y eliminación explícita. | PASS lógico; navegador pendiente |
+| S12–S13–S16 | 13618d2, 9055d07, a0e5159, 5f704d8, 52104cd; seis escenarios de reconciliación incorporados en 091d0a1. | PASS lógico |
+| Exportación profesional | 312dad9, prueba de aceptación 043efc7. Estado técnico y conflictos sin sustituir valores registrados. | NOT RUN: DOCX/PDF |
+| Contingencia | e811b6d; dos comprobaciones aisladas de texto. | PASS lógico; archivos pendientes |
+| Regresión | 90 escenarios permanentes ejecutados con adaptadores JS y dos controles de texto adicionales. No equivale a ejecución nativa de suite completa. | PARCIAL |
+| Persistencia y navegador | Node v22.16.0 y /usr/bin/chromium disponibles; git ls-remote falla por resolución DNS. | BLOCKED copia completa |
+| Cuentas | Once cuentas requeridas para el 4 de diciembre; autenticación, aislamiento y persistencia remota no verificados en esta candidata. | NOT RUN |
+
+Criterio de cierre: regresión nativa, navegador, persistencia, coherencia transversal y correspondencia documental. Mantener abierta la auditoría; congelar mejoras no bloqueantes. Preparación de cuentas es una línea operativa separada, sujeta a autorización y controles de seguridad. No se han creado cuentas ni desplegado esta candidata.
