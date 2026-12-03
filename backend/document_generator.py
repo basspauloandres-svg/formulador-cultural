@@ -26,7 +26,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Inches, Pt, RGBColor
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
-from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.pagesizes import letter, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import (
@@ -79,7 +79,7 @@ def rows(value: Any) -> list[dict[str, Any]]:
 
 def _risk_origin(risk: dict[str, Any]) -> str:
     kind = clean(risk.get("linkedObjectType"))
-    reference = clean(risk.get("linkedObjectText") or risk.get("linkedText"))
+    reference = clean(risk.get("linkedObjectText") or risk.get("linkedText") or risk.get("sourceText"))
     return kind if reference == POR_VERIFICAR else f"{kind} · {reference}"
 
 
@@ -413,30 +413,53 @@ def _docx_source_entries(doc: Document, source_text: Any) -> None:
         p.add_run(entry)
 
 
-def _confirmed_budget_amount(row):
-    if row.get("confirmed") is not True or row.get("costType") not in ("Monetario", "Aporte en especie"):
+def _budget_amount(row):
+    if row.get("costType") not in ("Monetario", "Aporte en especie"):
+        return None
+    if any(not str(row.get(k) or "").strip() for k in ("description", "unit", "fundingSource")):
+        return None
+    if re.search(r"\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b", str(row["fundingSource"]), re.I):
         return None
     try:
         q, f, u, total = (float(row[k]) for k in ("quantity", "frequency", "unitCost", "totalCost"))
-        if not all(math.isfinite(v) for v in (q, f, u, total)) or q <= 0 or f <= 0 or u < 0 or abs(round(q*f*u, 2)-total) >= .005:
+        if not all(math.isfinite(v) for v in (q, f, u, total)) or q <= 0 or f <= 0 or u < 0 or abs(math.floor(q*f*u*100+.5)/100-total) >= .005:
             return None
         return total
     except (KeyError, ValueError, TypeError, OverflowError):
         return None
 
 
-def _docx_budget_summary(doc, budget):
-    totals = {"Monetario": 0.0, "Aporte en especie": 0.0}
-    pending = 0
+def _confirmed_budget_amount(row):
+    return _budget_amount(row) if row.get("confirmed") is True else None
+
+
+def _budget_state_label(row):
+    if _confirmed_budget_amount(row) is not None:
+        return "Confirmado"
+    return "Estimación sin confirmar" if _budget_amount(row) is not None else "Pendiente de valoración"
+
+
+def _budget_summary_rows(budget):
+    confirmed = {"Monetario": 0.0, "Aporte en especie": 0.0}
+    estimated = dict(confirmed)
+    unvalued = 0
     for row in budget:
-        value = _confirmed_budget_amount(row)
+        value = _budget_amount(row)
         if value is None:
-            pending += 1
+            unvalued += 1
         else:
-            totals[row["costType"]] += value
+            target = confirmed if row.get("confirmed") is True else estimated
+            target[row["costType"]] += value
     fmt = lambda v: "$ " + f"{v:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
-    _docx_table(doc, ["Concepto", "Valor confirmado"], [[k, fmt(v)] for k,v in totals.items()] + [["Total valorado", fmt(sum(totals.values()))]], [10.0, 7.4])
-    _docx_body_paragraph(doc, f"Recursos pendientes de confirmación: {pending}. Los valores pendientes se excluyen del total.")
+    body = [[k, fmt(confirmed[k]), fmt(estimated[k])] for k in confirmed]
+    body.append(["Total valorado", fmt(sum(confirmed.values())), fmt(sum(estimated.values()))])
+    return body, f"Recursos pendientes de valoración: {unvalued}. Las estimaciones sin confirmar se excluyen del total confirmado."
+
+
+def _docx_budget_summary(doc, budget):
+    body, note = _budget_summary_rows(budget)
+    _docx_table(doc, ["Concepto", "Confirmado", "Estimado sin confirmar"], body, [7.0, 5.2, 5.2])
+    _docx_body_paragraph(doc, note)
 
 
 def _docx_resource_entries(doc: Document, budget: list[dict[str, Any]]) -> None:
@@ -451,7 +474,7 @@ def _docx_resource_entries(doc: Document, budget: list[dict[str, Any]]) -> None:
             f"{activity} — Recurso: {description}; Unidad: {clean(item.get('unit'))}; "
             f"Cantidad: {clean(item.get('quantity'))}; Veces: {clean(item.get('frequency'))}; "
             f"Costo unitario: {clean(item.get('unitCost'))}; Total: {clean(item.get('totalCost'))}; "
-            f"Tipo: {clean(item.get('costType'))}; Financiación: {source}; "
+            f"Estado: {_budget_state_label(item)}; Tipo: {clean(item.get('costType'))}; Financiación: {source}; "
             f"Soporte de tarifa declarado: {clean(item.get('priceStatus'))}; "
             f"Referencia: {clean(item.get('priceSource'))}; Fecha: {clean(item.get('priceDate'))}."
         )
@@ -834,39 +857,39 @@ class _NumberedCanvasMixin:
 def _pdf_styles():
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(
-        name="FC_Title", parent=styles["Title"], fontName="Helvetica-Bold",
-        fontSize=22, leading=26, alignment=TA_CENTER, textColor=colors.HexColor("#000000"),
+        name="FC_Title", parent=styles["Title"], fontName="Times-Bold",
+        fontSize=16, leading=24, alignment=TA_CENTER, textColor=colors.HexColor("#000000"),
         spaceAfter=12
     ))
     styles.add(ParagraphStyle(
-        name="FC_H1", parent=styles["Heading1"], fontName="Helvetica-Bold",
-        fontSize=15, leading=18, textColor=colors.HexColor("#000000"),
+        name="FC_H1", parent=styles["Heading1"], fontName="Times-Bold",
+        fontSize=12, leading=18, textColor=colors.HexColor("#000000"),
         spaceBefore=10, spaceAfter=7
     ))
     styles.add(ParagraphStyle(
-        name="FC_H2", parent=styles["Heading2"], fontName="Helvetica-Bold",
-        fontSize=11, leading=14, textColor=colors.HexColor("#000000"),
+        name="FC_H2", parent=styles["Heading2"], fontName="Times-Bold",
+        fontSize=12, leading=18, textColor=colors.HexColor("#000000"),
         spaceBefore=8, spaceAfter=5
     ))
     styles.add(ParagraphStyle(
-        name="FC_Body", parent=styles["BodyText"], fontName="Helvetica",
-        fontSize=9.5, leading=14.2, alignment=TA_LEFT, spaceAfter=7
+        name="FC_Body", parent=styles["BodyText"], fontName="Times-Roman",
+        fontSize=12, leading=18, alignment=TA_LEFT, spaceAfter=7
     ))
     styles.add(ParagraphStyle(
-        name="FC_Table", parent=styles["BodyText"], fontName="Helvetica",
-        fontSize=7.2, leading=9.2, alignment=TA_LEFT, spaceAfter=0
+        name="FC_Table", parent=styles["BodyText"], fontName="Times-Roman",
+        fontSize=10, leading=12, alignment=TA_LEFT, spaceAfter=0
     ))
     styles.add(ParagraphStyle(
-        name="FC_TableHead", parent=styles["BodyText"], fontName="Helvetica-Bold",
-        fontSize=7.2, leading=9.2, alignment=TA_LEFT, textColor=colors.HexColor("#000000"), spaceAfter=0
+        name="FC_TableHead", parent=styles["BodyText"], fontName="Times-Bold",
+        fontSize=10, leading=12, alignment=TA_LEFT, textColor=colors.HexColor("#000000"), spaceAfter=0
     ))
     styles.add(ParagraphStyle(
-        name="FC_Record", parent=styles["BodyText"], fontName="Helvetica",
-        fontSize=8.8, leading=12.0, leftIndent=12, firstLineIndent=-12, spaceAfter=7
+        name="FC_Record", parent=styles["BodyText"], fontName="Times-Roman",
+        fontSize=10, leading=15, leftIndent=12, firstLineIndent=-12, spaceAfter=7
     ))
     styles.add(ParagraphStyle(
-        name="FC_Small", parent=styles["BodyText"], fontName="Helvetica",
-        fontSize=7.8, leading=10, textColor=colors.HexColor("#000000")
+        name="FC_Small", parent=styles["BodyText"], fontName="Times-Roman",
+        fontSize=10, leading=12, textColor=colors.HexColor("#000000")
     ))
     return styles
 
@@ -878,6 +901,8 @@ def _pdf_table(headers: list[str], body: list[list[Any]], widths=None):
     data = [[Paragraph(xml_escape(clean(h)), head_style) for h in headers]]
     for row in body:
         data.append([Paragraph(xml_escape(clean(v)), cell_style) for v in row])
+    if widths and sum(widths) > letter[0] - 50.8 * mm - 12:
+        widths = [w * (letter[0] - 50.8 * mm - 12) / sum(widths) for w in widths]
     table = Table(data, colWidths=widths, repeatRows=1, hAlign="CENTER", splitByRow=1)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#FFFFFF")),
@@ -963,7 +988,7 @@ def _pdf_resource_entries(story: list[Any], budget: list[dict[str, Any]], styles
             f"Veces: {xml_escape(clean(item.get('frequency')))}; "
             f"Costo unitario: {xml_escape(clean(item.get('unitCost')))}; "
             f"Total: {xml_escape(clean(item.get('totalCost')))}; "
-            f"Tipo: {xml_escape(clean(item.get('costType')))}; "
+            f"Estado: {xml_escape(_budget_state_label(item))}; Tipo: {xml_escape(clean(item.get('costType')))}; "
             f"Financiación: {xml_escape(clean(item.get('fundingSource')))}; "
             f"Soporte de tarifa declarado: {xml_escape(clean(item.get('priceStatus')))}; "
             f"Referencia: {xml_escape(clean(item.get('priceSource')))}; "
@@ -979,15 +1004,15 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
 
     def on_page(canvas, doc):
         canvas.saveState()
-        canvas.setFont("Helvetica", 7.5)
+        canvas.setFont("Times-Roman", 7.5)
         canvas.setFillColor(colors.HexColor("#000000"))
         footer = f"{DOC_FOOTER} · Página {doc.page}"
-        canvas.drawCentredString(A4[0] / 2, 10 * mm, footer)
+        canvas.drawCentredString(letter[0] / 2, 10 * mm, footer)
         canvas.restoreState()
 
     doc = BaseDocTemplate(
-        out, pagesize=A4,
-        rightMargin=16 * mm, leftMargin=16 * mm, topMargin=18 * mm, bottomMargin=18 * mm,
+        out, pagesize=letter,
+        rightMargin=25.4 * mm, leftMargin=25.4 * mm, topMargin=25.4 * mm, bottomMargin=25.4 * mm,
         title=p["title"], author="Paulo Olarte"
     )
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="normal")
@@ -1045,7 +1070,7 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
             if path and path.exists():
                 img = Image(str(path), width=width_mm * mm)
                 ratio = img.imageHeight / max(1, img.imageWidth)
-                img.drawWidth = min(width_mm * mm, 205 * mm / ratio)
+                img.drawWidth = min(width_mm * mm, doc.width - 12, 190 * mm / ratio)
                 img.drawHeight = img.drawWidth * ratio
                 block = [img]
                 if caption:
@@ -1090,6 +1115,9 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
         story.append(_pdf_table(["Actividad","Inicio","Fin","Responsable","Frecuencia"], [[s.get("activityText"),s.get("startDate"),s.get("endDate"),s.get("responsible"),s.get("frequency")] for s in p["schedule"]], [75*mm,22*mm,22*mm,27*mm,20*mm]))
         story.append(PageBreak())
         add_h1("13. Recursos y presupuesto"); add_img(figs["budget"], "Figura 5. Distribución del presupuesto por actividad.")
+        budget_rows, budget_note = _budget_summary_rows(p["budget"])
+        story.append(_pdf_table(["Concepto", "Confirmado", "Estimado sin confirmar"], budget_rows, [65*mm, 45*mm, 45*mm]))
+        add_body(budget_note)
         story.append(Paragraph("13.1 Soportes de recursos", styles["FC_H2"]))
         _pdf_resource_entries(story, p["budget"], styles)
         add_h1("14. Riesgos y respuestas")
