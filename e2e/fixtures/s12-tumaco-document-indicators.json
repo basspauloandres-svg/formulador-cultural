@@ -1,0 +1,125 @@
+{
+  "source": "QA-sintetico-Tumaco-recuperacion-S13-CAMBIO-01-proyecto-profesional (4).docx, pp. 18–26; synthetic case, transcription of six fields, whitespace normalized; no participant accounts",
+  "items": [
+    {
+      "id": "I01",
+      "indicator": "Número de talleres de construcción de instrumentos tradicionales realizados con artesanos locales",
+      "formula": "(Avance ejecutado / avance programado) × 100",
+      "unidad": "talleres",
+      "lineaBase": "0 % de ejecución al inicio del periodo",
+      "meta": "100 % de ejecución de la actividad programada"
+    },
+    {
+      "id": "I02",
+      "indicator": "Número de talleres de construcción de instrumentos tradicionales realizados",
+      "formula": "%",
+      "unidad": "talleres",
+      "lineaBase": "0%",
+      "meta": "10 talleres"
+    },
+    {
+      "id": "I03",
+      "indicator": "Número de talleres de construcción de instrumentos tradicionales realizados con artesanos locales",
+      "formula": "(Talleres que cumplen criterios / talleres revisados) × 100",
+      "unidad": "talleres",
+      "lineaBase": "0%",
+      "meta": "30 talleres que equivale al 100%"
+    },
+    {
+      "id": "I04",
+      "indicator": "Porcentaje de cumplimiento documentado de la actividad respecto de lo programado.",
+      "formula": "(Avance ejecutado / avance programado) × 100",
+      "unidad": "%",
+      "lineaBase": "0 % de ejecución al inicio del periodo",
+      "meta": "100 % de ejecución de la actividad programada"
+    },
+    {
+      "id": "I05",
+      "indicator": "Número de sabedores tradicionales, cantoras y músicos locales que reciben remuneración mensual del fondo",
+      "formula": "(Fondo de remuneración realizados / 1) × 100",
+      "unidad": "personas",
+      "lineaBase": "0 fondo de remuneración ejecutados al inicio del periodo de ejecución (línea base operativa)",
+      "meta": "un fondo de remuneración realizados / 100 % de ejecución"
+    },
+    {
+      "id": "I06",
+      "indicator": "Número de contratos de prestación de servicios formalizados con sabedores tradicionales, cantoras y músicos locales",
+      "formula": "(Avance ejecutado / avance programado) × 100",
+      "unidad": "contratos",
+      "lineaBase": "0 % de ejecución al inicio del periodo",
+      "meta": "100 % de ejecución de la actividad programada"
+    },
+    {
+      "id": "I07",
+      "indicator": "Número de jóvenes que completan el programa de intercambio cultural entre barrios",
+      "formula": "(Programa de intercambio realizados / 1) × 100",
+      "unidad": "personas",
+      "lineaBase": "0 programa de intercambio ejecutados al inicio del periodo de ejecución (línea base operativa)",
+      "meta": "un programa de intercambio realizados / 100 % de ejecución"
+    },
+    {
+      "id": "I08",
+      "indicator": "Número de plataformas digitales creadas para registrar y coordinar intercambios de jóvenes entre barrios y horarios",
+      "formula": "(Plataforma realizados / 1) × 100",
+      "unidad": "Plataforma(s)",
+      "lineaBase": "0 plataforma ejecutados al inicio del periodo de ejecución (línea base operativa)",
+      "meta": "una plataforma realizados / 100 % de ejecución"
+    },
+    {
+      "id": "I09",
+      "indicator": "Porcentaje de programa de subsidios realizados respecto de los un programados.",
+      "formula": "(Programa de subsidios realizados / 1) × 100",
+      "unidad": "%",
+      "lineaBase": "0 programa de subsidios ejecutados al inicio del periodo de ejecución (línea base operativa)",
+      "meta": "un programa de subsidios realizados / 100 % de ejecución"
+    },
+    {
+      "id": "I10",
+      "indicator": "Porcentaje de cumplimiento documentado de la actividad respecto de lo programado.",
+      "formula": "(Avance ejecutado / avance programado) × 100",
+      "unidad": "%",
+      "lineaBase": "0 % de ejecución al inicio del periodo",
+      "meta": "100 % de ejecución de la actividad programada"
+    },
+    {
+      "id": "I11",
+      "indicator": "Número de semilleros y agrupaciones de música y danza tradicional con instrumentos reparados y dotados de equipos adecuados",
+      "formula": "(Criterios de logro cumplidos / criterios de logro definidos) × 100",
+      "unidad": "semilleros/agrupaciones",
+      "lineaBase": "0%",
+      "meta": "100% de agrupaciones conformadas y con dotación"
+    },
+    {
+      "id": "I12",
+      "indicator": "Número de sabedores tradicionales, cantoras y músicos locales que reciben remuneración mensual a través del fondo y tienen contratos de prestación de servicios formalizados",
+      "formula": "(Criterios de logro cumplidos / criterios de logro definidos) × 100",
+      "unidad": "personas",
+      "lineaBase": "0%",
+      "meta": "30 sabedores remunerados"
+    },
+    {
+      "id": "I13",
+      "indicator": "Número de intercambios de jóvenes realizados a través de la plataforma digital operativa",
+      "formula": "(Criterios de logro cumplidos / criterios de logro definidos) × 100",
+      "unidad": "intercambios",
+      "lineaBase": "0% de intercambios",
+      "meta": "5 intercambios"
+    },
+    {
+      "id": "I14",
+      "indicator": "Porcentaje de familias que reportan una mejora verificable en su capacidad económica para costear transporte y materiales educativos y artísticos",
+      "formula": "(Participantes con mejora verificada / participantes valorados) × 100",
+      "unidad": "porcentaje",
+      "lineaBase": "0% familias apoyadas",
+      "meta": "30 familias apoyas es 100%"
+    },
+    {
+      "id": "I15",
+      "indicator": "Porcentaje de niñas, niños y jóvenes que participan en actividades estructuradas con acompañamiento adulto en los sectores de bajamar de Tumaco",
+      "formula": "(Criterios de avance cumplidos / criterios de avance definidos) × 100",
+      "unidad": "porcentaje",
+      "lineaBase": "0%",
+      "meta": "100%"
+    }
+  ]
+}
