@@ -114,3 +114,7 @@ const semanticNegativeControls=[
 ];
 for(const x of semanticNegativeControls)assert.equal(writing.indicatorDimensionalIssues(x).length,0);
 console.log('S12 Tumaco document: 15 cases and 3 negative controls PASS');
+
+const cross=JSON.parse(fs.readFileSync(path.join(root,'e2e','fixtures','s12-cross-disciplinary-indicators.json'),'utf8'));
+for(const x of cross.items)assert.equal(!!writing.indicatorDimensionalIssues(x).length,x.expected,x.id);
+console.log('S12 cross-disciplinary challenge: 12 cases PASS');
