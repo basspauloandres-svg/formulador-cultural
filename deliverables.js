@@ -6,7 +6,7 @@ function problemNodes(){try{return (draft?.S07?.tree_state?.nodes||[]).filter(n=
 function objectiveNodes(){try{return window.fcGetObjectives?.()||draft?.S09?.objectives_state?.items||[]}catch{return []}}
 function rows(fn){try{return fn?.()||[]}catch{return []}}
 function svgFor(kind='problem'){
- const problem=kind==='problem',nodes=problem?problemNodes():objectiveNodes(),W=1400,cardW=270;
+ const problem=kind==='problem',nodes=problem?problemNodes():objectiveNodes(),cardW=270,W=Math.max(1400,Math.max(1,...['indirect_effect','direct_effect','central','direct_cause','indirect_cause'].map(z=>nodes.filter(n=>n.zone===z).length))*296+50);
  const levels=problem?
  [['indirect_effect','Efectos indirectos','#fff0f0','#e35d5d'],['direct_effect','Efectos directos','#fff5f5','#e35d5d'],['central','Problema principal','#fff7d6','#d89a00'],['direct_cause','Causas directas','#eef9f1','#37a85b'],['indirect_cause','Causas indirectas','#f5fcf6','#37a85b']]:
  [['indirect_effect','Fines indirectos','#eef5ff','#4285f4'],['direct_effect','Fines directos','#f4f8ff','#4285f4'],['central','Objetivo central','#fff7d6','#d89a00'],['direct_cause','Medios directos','#eef9f1','#37a85b'],['indirect_cause','Medios indirectos','#f5fcf6','#37a85b']];
@@ -14,12 +14,13 @@ function svgFor(kind='problem'){
  const lineMap=new Map(nodes.map(n=>[n.id,wrapLines(n.text)])),maxLines=Math.max(1,...[...lineMap.values()].map(x=>x.length));
  const cardH=Math.max(74,50+maxLines*15),gapY=cardH+51;
  const pos=new Map(),items=[];
- levels.forEach(([zone,label,bg,border],li)=>{const xs=nodes.filter(n=>n.zone===zone),count=Math.max(1,xs.length),total=count*cardW+(count-1)*26,start=(W-total)/2;xs.forEach((n,i)=>{const x=start+i*(cardW+26),y=35+li*gapY;pos.set(n.id,{x,y,zone});items.push({n,x,y,label,bg,border})})});
+ const activeLevels=levels.filter(([z])=>nodes.some(n=>n.zone===z));
+ activeLevels.forEach(([zone,label,bg,border],li)=>{const xs=nodes.filter(n=>n.zone===zone),count=Math.max(1,xs.length),total=count*cardW+(count-1)*26,start=(W-total)/2;xs.forEach((n,i)=>{const x=start+i*(cardW+26),y=35+li*gapY;pos.set(n.id,{x,y,zone});items.push({n,x,y,label,bg,border})})});
  const central=nodes.find(n=>n.zone==='central');let paths='';
  function anchor(n){if(n.zone==='direct_cause'||n.zone==='direct_effect')return central?.id||null;if(n.parentId)return n.parentId;if(n.zone==='indirect_cause')return nodes.find(x=>x.zone==='direct_cause')?.id||central?.id||null;if(n.zone==='indirect_effect')return nodes.find(x=>x.zone==='direct_effect')?.id||central?.id||null;return null}
  for(const n of nodes){if(n.zone==='central')continue;const a=pos.get(n.id),b=pos.get(anchor(n));if(!a||!b)continue;const above=['direct_effect','indirect_effect'].includes(n.zone),y1=above?a.y+cardH:a.y,y2=above?b.y:b.y+cardH,x1=a.x+cardW/2,x2=b.x+cardW/2,mid=(y1+y2)/2;paths+=`<path d="M${x1} ${y1} C${x1} ${mid},${x2} ${mid},${x2} ${y2}" fill="none" stroke="#34495e" stroke-width="2"/>`}
  const cards=items.map(({n,x,y,label,bg,border})=>{const ls=lineMap.get(n.id)||['[POR VERIFICAR]'];return `<g><rect x="${x}" y="${y}" width="${cardW}" height="${cardH}" rx="12" fill="${bg}" stroke="${border}" stroke-width="${n.zone==='central'?3:2}"/><text x="${x+cardW/2}" y="${y+19}" text-anchor="middle" font-family="Arial" font-size="13" font-weight="700" fill="${border}">${esc(label)}</text>${ls.map((t,i)=>`<text x="${x+cardW/2}" y="${y+40+i*15}" text-anchor="middle" font-family="Arial" font-size="13" fill="#1f2933">${esc(t)}</text>`).join('')}</g>`}).join('');
- const H=35+levels.length*gapY;return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="100%" height="100%" fill="white"/>${paths}${cards}</svg>`
+ const H=35+activeLevels.length*gapY;return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="100%" height="100%" fill="white"/>${paths}${cards}</svg>`
 }
 function download(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 function exportSvg(kind){download(filename()+'-'+(kind==='problem'?'arbol-problemas':'arbol-objetivos')+'.svg',new Blob([svgFor(kind)],{type:'image/svg+xml;charset=utf-8'}))}
@@ -160,6 +161,16 @@ function announceDocumentGenerator(detail){
  documentGeneratorStatus={...documentGeneratorStatus,...detail};
  window.dispatchEvent(new CustomEvent('fc-document-generator-status',{detail:documentGeneratorStatus}))
 }
+async function treePng(kind){
+ const svg=svgFor(kind),url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}));
+ try{
+  const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url});
+  const canvas=document.createElement('canvas'),scale=Math.min(2,4000/Math.max(img.naturalWidth,img.naturalHeight));
+  canvas.width=Math.ceil(img.naturalWidth*scale);canvas.height=Math.ceil(img.naturalHeight*scale);
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  return canvas.toDataURL('image/png').split(',')[1];
+ }finally{URL.revokeObjectURL(url)}
+}
 async function exportProfessionalDocument(kind,fallback){
  const api=documentApiBase();
  if(!api){
@@ -168,7 +179,9 @@ async function exportProfessionalDocument(kind,fallback){
  }
  try{
   announceDocumentGenerator({mode:'python',connected:true,message:'Generando documento profesional…'});
-  const body=JSON.stringify(professionalDocumentPayload()),baseName=filename();
+  const payload=professionalDocumentPayload();
+  [payload.problem_tree_png,payload.objective_tree_png]=await Promise.all([treePng('problem'),treePng('objective')]);
+  const body=JSON.stringify(payload),baseName=filename();
   const request=async()=>{
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
    try{
