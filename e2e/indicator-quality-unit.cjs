@@ -103,3 +103,14 @@ for(const [indicator,formula,unidad,meta,kind,bad] of measurementCases){
  assert.equal(!!writing.indicatorDimensionalIssues(x).length,bad);
 }
 console.log('S12 mathematical validity and measurement classification: 13 cases PASS');
+
+const tumor=JSON.parse(fs.readFileSync(path.join(root,'e2e','fixtures','s12-tumaco-document-indicators.json'),'utf8'));
+const flagged=tumor.items.filter(x=>writing.indicatorDimensionalIssues(x).length).map(x=>x.id);
+assert.deepEqual(flagged,['I01','I02','I03','I05','I06','I07','I08','I09','I11','I12','I13','I14','I15']);
+const semanticNegativeControls=[
+ {indicator:'Porcentaje de familias con mejora',formula:'Familias con mejora / familias valoradas × 100',unidad:'%',lineaBase:'0 %',meta:'80 %'},
+ {indicator:'Porcentaje de jóvenes que participan',formula:'Jóvenes que participan / jóvenes elegibles × 100',unidad:'%',lineaBase:'[POR VERIFICAR]',meta:'80 %'},
+ {indicator:'Porcentaje de criterios de avance cumplidos',formula:'Criterios de avance cumplidos / criterios de avance definidos × 100',unidad:'%',lineaBase:'0%',meta:'100%'}
+];
+for(const x of semanticNegativeControls)assert.equal(writing.indicatorDimensionalIssues(x).length,0);
+console.log('S12 Tumaco document: 15 cases and 3 negative controls PASS');
