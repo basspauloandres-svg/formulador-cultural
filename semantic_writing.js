@@ -405,6 +405,11 @@ function indicatorDimensionalIssues(x){
  if(present(unit)&&!percentUnit&&countFormula&&percentValue(base))issues.push('La línea base porcentual no corresponde al conteo definido.');
  if(present(unit)&&!percentUnit&&percentValue(meta))issues.push('La meta contiene un porcentaje; aclara el valor en la unidad '+x.unidad+' y separa el cumplimiento porcentual si corresponde.');
  if(present(unit)&&!percentUnit&&countName&&percentValue(base)&&!countFormula)issues.push('La línea base porcentual no corresponde al nombre de cantidad.');
+ // A numeric count with an explicit counted object cannot serve as a percentage baseline.
+ if(percentUnit&&present(base)&&!percentValue(base)&&/^[+-]?\d+(?:[.,]\d+)?\s+(?:programas?|fondos?|plataformas?|taller(?:es)?|sesiones?|personas?|familias?|contratos?|eventos?|intercambios?)\b/.test(base))issues.push('La línea base expresa una cantidad de elementos; registra la proporción inicial en porcentaje o conserva el dato pendiente.');
+ // Only explicit population/criterion mismatches; generic text needs human interpretation.
+ if(percentName&&/^porcentaje de familias\b/.test(name)&&/\bparticipantes\b/.test(formula)&&!/\bfamilias\b/.test(formula))issues.push('El indicador mide familias, pero la fórmula utiliza participantes sin definir que correspondan a unidades familiares.');
+ if(percentName&&/^porcentaje de (?:ninas|ninos|jovenes|personas|participantes|familias|estudiantes|asistentes|beneficiarios)\b/.test(name)&&/\bcriterios de (?:avance|logro) (?:cumplidos|definidos)\b/.test(formula)&&!/\b(?:personas|participantes|familias|ninas|ninos|jovenes|estudiantes|asistentes|beneficiarios)\b/.test(formula))issues.push('La fórmula cuenta criterios de logro o avance, mientras el indicador declara una proporción de población; identifica numerador y denominador de la población pertinente.');
  const kind=indicatorMeasurementType(x);
  const explicitPercent=v=>{const m=v.match(/^([+-]?\d+(?:[.,]\d+)?)\s*(?:%|por ciento)$/);return m?Number(m[1].replace(',','.')):null};
  // Only explicit bounded proportions; execution ratios may legitimately exceed the plan.
