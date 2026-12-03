@@ -179,9 +179,14 @@ async function exportProfessionalDocument(kind,fallback,annex=false){
  try{
   announceDocumentGenerator({mode:'python',connected:true,message:'Generando documento profesional…'});
   const payload=professionalDocumentPayload();
+  const snapshot=JSON.stringify(payload),baseName=filename();
   if(annex)payload.document_kind='methodological_annex';
   else [payload.problem_tree_png,payload.objective_tree_png]=await Promise.all([treePng('problem'),treePng('objective')]);
-  const body=JSON.stringify(payload),baseName=filename();
+  if(JSON.stringify(professionalDocumentPayload())!==snapshot||filename()!==baseName){
+   announceDocumentGenerator({mode:'python',connected:true,message:'El proyecto cambió durante la preparación. Vuelve a generar el documento con los datos actuales.'});
+   return false;
+  }
+  const body=JSON.stringify(payload);
   const request=async()=>{
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
    try{
