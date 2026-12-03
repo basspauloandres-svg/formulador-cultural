@@ -384,3 +384,30 @@ def test_financial_treatment_survives_word_and_pdf_generation():
     for output in (document, pdf_text):
         assert "Sin costo adicional" in output
         assert "Actividad huérfana" not in output
+
+
+def test_indicator_review_preserves_values_in_docx_and_pdf():
+    from pypdf import PdfReader
+
+    payload = sample_payload()
+    indicator = payload["indicators"][0]
+    indicator.update({
+        "confirmed": True,
+        "technicalStatus": "PENDIENTE",
+        "responsable": "Ana",
+        "scheduleConflicts": {
+            "responsable": {"accepted": "Ana", "current": "Beatriz", "reason": "changed"},
+            "plazo": {"accepted": "Al cierre", "current": None, "reason": "unavailable"},
+        },
+    })
+    docx = generate_docx(payload)
+    with ZipFile(BytesIO(docx)) as z:
+        root = ET.fromstring(z.read("word/document.xml"))
+        docx_text = " ".join(t.text or "" for t in root.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"))
+    pdf_text = " ".join(page.extract_text() or "" for page in PdfReader(BytesIO(generate_pdf(payload))).pages)
+    for raw in (docx_text, pdf_text):
+        rendered = " ".join(raw.split())
+        for expected in ("Estado de la definición", "Aprobada", "Estado técnico", "Requiere revisión", "Ana", "Beatriz", "Sin dato confirmado", "100 %"):
+            assert expected in rendered, expected
+    assert indicator["responsable"] == "Ana"
+    assert indicator["meta"] == "100 %"
