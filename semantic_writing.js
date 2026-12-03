@@ -334,14 +334,13 @@ function indicatorFieldAssist(source,type,family,context={},current={}){
  const t=clean(source),battery=indicatorBattery(t,type,context),candidate=battery.find(x=>x.indicatorFamily===family)||battery[0]||{},out={};
  const technicalValue=v=>String(v??'').replace(/\s+/g,' ').trim().replace(/[.]+$/,'');
  const add=(k,values)=>{const xs=[...new Set((values||[]).map(technicalValue).filter(v=>v&&!isPlaceholder(v)))];if(xs.length)out[k]=xs};
- add('formula',[candidate.formula]);
- add('unidad',[candidate.unidad]);
- add('lineaBase',[candidate.lineaBase]);
- add('meta',[candidate.meta]);
- add('medioVerificacion',candidate.verificationSuggestions||[]);
+ const sameDefinition=!clean(current.indicator)||isPlaceholder(current.indicator)||clean(current.indicator).replace(/[.]+$/,'').toLowerCase()===clean(candidate.indicator).replace(/[.]+$/,'').toLowerCase();
+ const compatibleUnit=!clean(current.unidad)||isPlaceholder(current.unidad)||clean(current.unidad).toLowerCase()===clean(candidate.unidad).toLowerCase()||(/^(%|porcentaje)$/i.test(clean(current.unidad))&&/^(%|porcentaje)$/i.test(clean(candidate.unidad)));
+ if(sameDefinition&&compatibleUnit){add('formula',[candidate.formula]);add('unidad',[candidate.unidad]);add('lineaBase',[candidate.lineaBase]);add('meta',[candidate.meta]);add('medioVerificacion',candidate.verificationSuggestions||[]);}
+
  const percent=/×\s*100|\*\s*100|porcentaje/i.test(String(current.formula||candidate.formula||'')+' '+String(current.indicator||candidate.indicator||''));
- if(!(out.unidad||[]).length&&percent)add('unidad',['%']);
- if(!(out.meta||[]).length&&type==='Actividad'&&family==='cumplimiento'&&percent)add('meta',['100 % de ejecución de la actividad programada']);
+ if(sameDefinition&&compatibleUnit&&!(out.unidad||[]).length&&percent)add('unidad',['%']);
+ if(sameDefinition&&compatibleUnit&&!(out.meta||[]).length&&type==='Actividad'&&family==='cumplimiento'&&percent)add('meta',['100 % de ejecución de la actividad programada']);
  if(type==='Actividad'){
    if(/taller|sesion|sesión|jornada|encuentro|capacitaci[oó]n|formaci[oó]n/i.test(t))add('periodicidad',['Al cierre de cada actividad realizada']);
    else add('periodicidad',['Al cierre de la actividad']);
