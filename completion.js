@@ -197,6 +197,15 @@ function ensureS12(){
  if(!src.length&&Array.isArray(s.items)&&s.items.length)return s;
  if(!s.items||s.sourceSignature!==sig){
    const old=s.items||[],used=new Set(),items=[];let seq=0;
+   const archived=Array.isArray(s.staleItems)?s.staleItems:[],restored=new Set(),activeIds=new Set(old.map(o=>o.id).filter(Boolean));
+   const sourceLink=o=>o.linkedId||o.activityId||o.resultId||o.objectiveId;
+   // Restore only the latest archived record of the same source identity and family.
+   const recoverable=archived.filter(o=>o&&o.id&&o.stale&&!o.restoredAt&&!activeIds.has(o.id)&&o.archiveReason==='source_unavailable');
+   const restore=(record,source,type,text)=>{
+     restored.add(record);activeIds.add(record.id);
+     const {stale,status,archiveReason,archivedAt,restoredAt,...prior}=record;
+     return {...prior,linkedType:type,linkedId:source.id,linkedText:text,activityId:type==='Actividad'?source.id:(source.activityId||''),activityText:type==='Actividad'?text:(source.activityText||''),resultId:type==='Resultado'?source.id:(source.resultId||''),objectiveId:type==='Objetivo'?source.id:(source.objectiveId||''),confirmed:false,verificationStatus:'REQUIERE_REVISIÓN',stale:false,recoveredAt:new Date().toISOString()};
+   };
    for(const x of src){
      const text=x.source.text||x.source.activityText||x.source.objectiveText||'';
      const battery=window.fcWriting?.indicatorBattery?window.fcWriting.indicatorBattery(text,x.type,{source:x.source}):[];
@@ -212,7 +221,10 @@ function ensureS12(){
          const derived={}; // Existing technical decisions and explicit unknowns remain untouched during source refresh.
          const selected=prev.selected!==undefined?!!prev.selected:(!!prev.confirmed||fresh.selected);
          items.push({...fresh,...prev,...derived,...(refreshed?{indicator:fresh.indicator,formula:fresh.formula,unidad:fresh.unidad,medioVerificacion:fresh.medioVerificacion,verificationSuggestions:fresh.verificationSuggestions}:{}),id:prev.id||fresh.id,indicatorId:prev.indicatorId||prev.id||fresh.id,linkedType:x.type,linkedId:x.source.id,linkedText:text,activityId:fresh.activityId,resultId:fresh.resultId,objectiveId:fresh.objectiveId,indicatorFamily:family,verificationSuggestions:(!materialChange&&!refreshed&&String(prev.indicator||'').trim()===String(fresh.indicator||'').trim())?(tpl.verificationSuggestions||prev.verificationSuggestions||[]):(prev.verificationSuggestions||[]),selected,dismissed:prev.dismissed===true&&!selected,confirmed:(materialChange||refreshed)?false:!!prev.confirmed,verificationStatus:(materialChange||refreshed)?'REQUIERE_REVISIÓN':(prev.verificationStatus||fresh.verificationStatus),stale:false})
-       }else items.push(fresh)
+       }else {
+         const historical=[...recoverable].reverse().find(o=>!restored.has(o)&&!activeIds.has(o.id)&&(o.linkedType||'Actividad')===x.type&&sourceLink(o)===x.source.id&&o.indicatorFamily===family);
+         if(historical)items.push(restore(historical,x.source,x.type,text));else items.push(fresh);
+       }
      })
    }
    // Preserve user-defined measurements when their source still exists, even if a template family disappears.
@@ -225,9 +237,16 @@ function ensureS12(){
      used.add(prev);
      items.push({...prev,linkedType:type,linkedId:link,linkedText:text,activityText:type==='Actividad'?text:prev.activityText,confirmed:changed?false:!!prev.confirmed,verificationStatus:changed?'REQUIERE_REVISIÓN':prev.verificationStatus,stale:false});
    }
-   const removed=old.filter(o=>!used.has(o)).map(o=>({...o,confirmed:false,stale:true,status:'desactualizado',verificationStatus:'REQUIERE_REVISIÓN'}));
+   for(const prev of [...recoverable].reverse()){
+     if(restored.has(prev)||activeIds.has(prev.id)||items.some(o=>o.id===prev.id))continue;
+     const type=prev.linkedType||'Actividad',source=src.find(v=>v.type===type&&v.source.id===sourceLink(prev));
+     if(!source)continue;
+     const text=source.source.text||source.source.activityText||source.source.objectiveText||'';
+     items.push(restore(prev,source.source,type,text));
+   }
+   const removed=old.filter(o=>!used.has(o)).map(o=>({...o,confirmed:false,previouslyConfirmed:!!o.confirmed,stale:true,status:'desactualizado',archiveReason:src.some(v=>v.type===(o.linkedType||'Actividad')&&v.source.id===sourceLink(o))?'template_unavailable':'source_unavailable',archivedAt:new Date().toISOString(),verificationStatus:'REQUIERE_REVISIÓN'}));
    items.forEach(normalizeIndicatorState);
-   s={...s,sourceSignature:sig,items,staleItems:[...(s.staleItems||[]),...removed],updatedAt:null};write('S12',s)
+   s={...s,sourceSignature:sig,items,staleItems:[...archived.map(o=>restored.has(o)?{...o,restoredAt:new Date().toISOString()}:o),...removed],updatedAt:null};write('S12',s)
  }
  let normalized=false;(s.items||[]).forEach(x=>{if(x.selected===undefined){x.selected=!!x.confirmed||x.linkedType!=='Actividad'||x.indicatorFamily==='cumplimiento';normalized=true}const d=x.selected?(x.confirmed?'DEFINIDO':'PENDIENTE'):'NO_SELECCIONADO',t=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';if(x.definitionStatus!==d||x.technicalStatus!==t){x.definitionStatus=d;x.technicalStatus=t;normalized=true}});
  if(normalized)write('S12',s);
