@@ -433,6 +433,7 @@ function indicatorQuality(x){
  if(x.linkedType==='Objetivo'&&/(número|cantidad|porcentaje) de (actividades|talleres|reuniones|sesiones)/i.test(text))issues.push('Este indicador parece medir ejecución, pero está asociado al objetivo general.');
  if(x.linkedType==='Resultado'&&/(número|cantidad) de (actividades|talleres|reuniones)/i.test(text))issues.push('Este indicador parece contar actividades y no el resultado alcanzado.');
  issues.push(...indicatorDimensionalIssues(x));
+ for(const k of Object.keys(x.scheduleConflicts||{}))issues.push('Revisa '+k+': el dato aceptado del cronograma cambió o dejó de estar confirmado.');
  return {ok:issues.length===0,issues}
 }
 
