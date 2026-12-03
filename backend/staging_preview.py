@@ -303,17 +303,20 @@ class IndicatorContextRequest(BaseModel):
     source: str = Field(min_length=1,max_length=600)
     level: str = Field(min_length=1,max_length=80)
     family: str = Field(default='',max_length=80)
+    objective: str = Field(default='',max_length=600)
+    result: str = Field(default='',max_length=600)
+    activity: str = Field(default='',max_length=600)
 
 @app.post("/assistant/s12/indicator")
 async def staging_indicator(req: IndicatorContextRequest, authorization: str=Header(default="")):
     user_id=await verified_user(authorization)
-    inputs=[req.source,req.level,req.family]
+    inputs=[req.source,req.level,req.family,req.objective,req.result,req.activity]
     if any(len(v)>800 or contains_directive(v) for v in inputs):
         raise HTTPException(422,"Revisa los datos de la actividad.")
     if not configured() or not reserve(user_id):
         raise HTTPException(429,"Asistencia generativa no disponible temporalmente. Usa la orientación local.")
     model=os.getenv("GROQ_MODEL","openai/gpt-oss-120b")
-    system=("Formula un indicador específico y medible para el elemento cultural dado. Distingue actividad, producto y resultado. Propón una unidad coherente y un posible medio de verificación, sin afirmar que existe. No inventes metas, cifras, línea base, fechas ni hechos. Devuelve exclusivamente JSON con las claves indicator, unit, verification, todas cadenas."+BOUNDARY)
+    system=("Formula un indicador específico y medible para el elemento cultural dado. Distingue actividad, producto y resultado. Usa el objetivo, resultado y actividad aportados como contexto subordinado al elemento que se mide; si faltan o discrepan, conserva la incertidumbre y evita inferir vínculos. Propón una unidad coherente y un posible medio de verificación, sin afirmar que existe. No inventes metas, cifras, línea base, fechas ni hechos. Devuelve exclusivamente JSON con las claves indicator, unit, verification, todas cadenas."+BOUNDARY)
     payload={"model":model,"temperature":0.1,"max_completion_tokens":1000,"response_format":{"type":"json_object"},
              "messages":[{"role":"system","content":system},{"role":"user","content":data_message(**req.model_dump())}]}
     if model.startswith("openai/gpt-oss-"):
