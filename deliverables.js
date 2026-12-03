@@ -29,7 +29,7 @@ async function loadScript(src,test){if(test())return;await new Promise((ok,fail)
 const DOC_FOOTER='Formulador Cultural · Desarrollo por Paulo Olarte';
 function p(v){const t=clean(v);return t||'[POR VERIFICAR]'}
 function compact(v,max=30){const t=clean(v);return window.fcWriting?.compactPresentationText?window.fcWriting.compactPresentationText(t,max):t}
-function moneyRaw(v){if(v==null||typeof v==='boolean'||String(v).trim()==='')return '[POR VERIFICAR]';const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(n):'[POR VERIFICAR]'}
+function moneyRaw(v){if(v==null||typeof v==='boolean'||String(v).trim()==='')return '[POR VERIFICAR]';const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0,maximumFractionDigits:2}).format(n):'[POR VERIFICAR]'}
 function table(headers,body){return '<table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
 function vesterSnapshot(){
  const s=draft?.S06?.vester_state||{},ps=Array.isArray(s.selected)?s.selected:[],relations=s.relations||{};
@@ -38,7 +38,7 @@ function vesterSnapshot(){
  for(const a of ps)for(const b of ps){if(a.id===b.id)continue;const score=relations[a.id+'>'+b.id]?.score;if(Number.isInteger(score)&&score>=0&&score<=3){totals[a.id].influence+=score;totals[b.id].dependence+=score}}
  const rows=Object.values(totals),meanInfluence=rows.reduce((a,r)=>a+r.influence,0)/rows.length,meanDependence=rows.reduce((a,r)=>a+r.dependence,0)/rows.length;
  rows.forEach(r=>{const hi=r.influence>=meanInfluence,hd=r.dependence>=meanDependence;r.quadrant=hi&&hd?'Crítico':hi?'Activo':hd?'Pasivo':'Indiferente'});
- return {ready:rows.length>0,problems:ps,rows,meanInfluence,meanDependence,relations}
+ return {ready:ps.every(a=>ps.every(b=>a.id===b.id||[0,1,2,3].includes(relations[a.id+'>'+b.id]?.score))),problems:ps,rows,meanInfluence,meanDependence,relations}
 }
 function vesterMatrixHtml(v){
  if(!v.ready)return '<p>[POR VERIFICAR] La matriz Vester aún no está completa.</p>';
