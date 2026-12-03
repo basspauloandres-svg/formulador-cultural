@@ -96,7 +96,8 @@ for(const c of out)for(const a of c.assistance||[]){
  if(type==='Actividad'){
  for(const t of sch.filter(x=>x.activityId===link&&x.confirmed))for(const k of ['startDate','endDate','responsible'])if(t[k])context.push({section:'S13',label:k==='startDate'?'Inicio':k==='endDate'?'Fin':'Responsable',value:String(t[k])});
  if(activityStatus[link]==='nocost')context.push({section:'S14',label:'Tratamiento financiero',value:'Sin costo adicional declarado'});
- else if(activityStatus[link]&&activityStatus[link]!=='pending')for(const b of bud.filter(x=>x.activityId===link&&x.confirmed))if(b.description)context.push({section:'S14',label:'Recurso confirmado',value:b.description});
+ else if(activityStatus[link]&&activityStatus[link]!=='pending')for(const b of bud.filter(x=>x.activityId===link&&x.confirmed))if(b.description){const q=Number(b.quantity),n=Number(b.frequency);const valid=String(b.quantity??'').trim()!==''&&String(b.frequency??'').trim()!==''&&Number.isFinite(q)&&Number.isFinite(n)&&q>0&&n>0;context.push({section:'S14',label:'Recurso confirmado (no equivale a meta)',value:b.description+(valid?' · '+q+' '+(b.unit||'unidades')+' por ocasión × '+n+' ocasiones = '+(q*n)+' unidades acumuladas del recurso':'')});}
+ for(const t of sch.filter(x=>x.activityId===link&&x.confirmed))if(t.frequency)context.push({section:'S13',label:'Frecuencia declarada (no equivale a meta)',value:String(t.frequency)});
  }
  a.context=context;
  if(c.label==='Compatibilidad dimensional de indicadores'){
