@@ -448,7 +448,7 @@ function indicatorHelp(x){
  const context=indicatorProjectContext(x);
  return window.fcWriting?.indicatorGuidance?window.fcWriting.indicatorGuidance(x.linkedText||x.activityText||'',x.linkedType||'Actividad',x.indicatorFamily,context):{level:'Indicador',purpose:'Define una medida verificable.',question:'¿Qué vamos a medir?',formulaHint:'Explica cómo se obtiene el dato.',unitHint:'Define una unidad.',suggestions:[x.indicator],formulaExamples:[],context}
 }
-function indicatorQuality(x){const q=window.fcWriting?.indicatorQuality?window.fcWriting.indicatorQuality(x):{ok:false,issues:['Completa los datos del indicador.']};const conflicts=Object.keys(x.scheduleConflicts||{});return conflicts.length?{ok:false,issues:[...q.issues,...conflicts.map(k=>'Revisa '+k+': el dato aceptado del cronograma cambió o dejó de estar confirmado.')]}:q}
+function indicatorQuality(x){return window.fcWriting?.indicatorQuality?window.fcWriting.indicatorQuality(x):{ok:false,issues:['Completa los datos del indicador.']}}
 function indicatorMissingFields(x){
  const miss=v=>!String(v??'').trim()||/^\s*\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b/i.test(String(v||''));
  const defs=[
