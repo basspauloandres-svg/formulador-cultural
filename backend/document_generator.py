@@ -147,6 +147,7 @@ def normalized_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "document_status": ("Proyecto maestro revisado (según revisión declarada; requiere cotejo de convocatoria)"
                             if payload.get("document_status") == "Proyecto maestro revisado"
                             else "Proyecto en revisión"),
+        "snapshot_id": str(payload.get("snapshot_id") or "") if re.fullmatch(r"[0-9a-f]{64}", str(payload.get("snapshot_id") or "")) else "",
         "strategy": clean(payload.get("strategy")),
         "objective_general": clean(payload.get("objective_general")),
         "objectives": rows(payload.get("objectives")),
@@ -293,6 +294,8 @@ def _docx_cover(doc: Document, p: dict[str, Any]) -> None:
         line(label.upper(), 9, "000000", True, before=12, after=3)
         line(value, 12, "000000", after=8)
     line(p["document_status"], 10, THEME.muted_hex, before=28, after=12)
+    if p["snapshot_id"]:
+        line("Versión de contenido: " + p["snapshot_id"][:16], 10, THEME.muted_hex, before=0, after=8)
     line("VÉRTICE · Formulador Cultural", 9, THEME.muted_hex, before=12)
     doc.add_page_break()
 
@@ -1026,6 +1029,7 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
         add_body(p["title"])
         add_h1("1. Estado de la formulación")
         add_body(p["document_status"])
+        if p["snapshot_id"]: add_body("Versión de contenido: " + p["snapshot_id"][:16])
         add_h1("2. Coherencia y trazabilidad"); _pdf_coherence_section(story, p["coherence"], styles)
         add_h1("3. Advertencias de integridad")
         if p["integrity_issues"]:
@@ -1079,7 +1083,9 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
                 story.append(Spacer(1, 4 * mm))
 
         add_h1("1. Contexto territorial, cultural y social"); add_body(p["context"])
-        add_h1("2. Resumen ejecutivo"); add_body(p["document_status"]); add_body(p["summary"])
+        add_h1("2. Resumen ejecutivo"); add_body(p["document_status"])
+        if p["snapshot_id"]: add_body("Versión de contenido: " + p["snapshot_id"][:16])
+        add_body(p["summary"])
         add_h1("3. Población"); add_body(p["population"])
         add_h1("4. Evidencia y antecedentes"); add_body(p["evidence"]); add_body("Fuentes: " + p["sources"])
         story.append(PageBreak())
