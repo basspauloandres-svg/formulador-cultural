@@ -86,6 +86,20 @@ if(c.label==='Actividades → recursos y costos')c.assistance=unbudgeted.map(a=>
 if(c.label==='Cobertura de revisión de riesgos')c.assistance=pendingRisks.map(t=>({section:'S15',label:t.text||'Elemento pendiente',explanation:'Falta una decisión de riesgo o confirmar su registro.',options:[{label:'Identificar un riesgo',guidance:'Describe un evento incierto, sus consecuencias y una respuesta posible para este elemento.'},{label:'Sin riesgo identificado',guidance:'Registra esta decisión solo después de examinar las condiciones de ejecución.'}]}));
 if(c.label==='Verificación de registros')c.assistance=[{section:'S04',label:'Evidencia del proyecto',explanation:'No consta un registro marcado como verificado.',options:[{label:'Revisar fuente',guidance:'Identifica autor o entidad, fecha, documento y dato que respalda el problema. Comprueba la fuente antes de marcarla como verificada.'},{label:'Conservar pendiente',guidance:'Si no puedes comprobar la fuente, conserva el estado por verificar.'}]}];
 }
+for(const c of out)for(const a of c.assistance||[]){
+ if(a.section!=='S12'||!a.indicatorId)continue;
+ const i=confirmedInd.find(x=>(x.id||x.indicatorId)===a.indicatorId);if(!i)continue;
+ const link=i.linkedId||i.activityId||i.resultId||i.objectiveId,type=i.linkedType||'Actividad';
+ const source=(type==='Actividad'?acts:type==='Resultado'?res:on).find(x=>x.id===link);
+ const context=[];
+ if(source?.text)context.push({section:type==='Actividad'?'S11':type==='Resultado'?'S10':'S09',label:'Elemento asociado',value:source.text});
+ if(type==='Actividad'){
+ for(const t of sch.filter(x=>x.activityId===link&&x.confirmed))for(const k of ['startDate','endDate','responsible'])if(t[k])context.push({section:'S13',label:k==='startDate'?'Inicio':k==='endDate'?'Fin':'Responsable',value:String(t[k])});
+ if(activityStatus[link]==='nocost')context.push({section:'S14',label:'Tratamiento financiero',value:'Sin costo adicional declarado'});
+ else if(activityStatus[link]&&activityStatus[link]!=='pending')for(const b of bud.filter(x=>x.activityId===link&&x.confirmed))if(b.description)context.push({section:'S14',label:'Recurso confirmado',value:b.description});
+ }
+ a.context=context;
+}
 return out}
 function report(){const cs=checks(),evals=cs,weight=s=>s==='COHERENTE'?1:s==='COHERENTE CON DATOS PENDIENTES'?0.5:0,total=evals.reduce((a,x)=>a+weight(x.status),0),score=evals.length?Math.round(total/evals.length*100):0;const dims={};for(const c of evals){dims[c.dimension]=dims[c.dimension]||{total:0,points:0};dims[c.dimension].total++;dims[c.dimension].points+=weight(c.status)}return {score,checks:cs,structuralComplete:cs.every(x=>x.status==='COHERENTE'),qualityValidated:false,dimensions:Object.entries(dims).map(([name,v])=>({name,score:Math.round(v.points/v.total*100),...v}))}}
 function traceRows(){const r=[];for(const n of arr(tree().nodes).filter(x=>x.zone!=='outside'))r.push({Tipo:'Problema',ID:n.id,Elemento:n.text,Deriva_de:n.origin||'S05',Conecta_con:n.parentId||'',Estado:n.reviewed?'COHERENTE':'REQUIERE AJUSTE'});for(const o of arr(objectives().items))r.push({Tipo:'Objetivo/medio/fin',ID:o.id,Elemento:o.text,Deriva_de:o.sourceText||'S07',Conecta_con:o.parentId||'',Estado:o.confirmed?'COHERENTE':'REQUIERE AJUSTE'});for(const x of alternatives())r.push({Tipo:'Alternativa',ID:x.id,Elemento:x.text,Deriva_de:(x.sourceIds||[]).join(','),Conecta_con:'',Estado:x.confirmed?(x.selected?'COHERENTE':'COHERENTE CON DATOS PENDIENTES'):'REQUIERE AJUSTE'});for(const x of results())r.push({Tipo:'Resultado',ID:x.id,Elemento:x.text,Deriva_de:x.objectiveId||'',Conecta_con:'',Estado:x.confirmed?'COHERENTE':'REQUIERE AJUSTE'});for(const x of activities())r.push({Tipo:'Actividad',ID:x.id,Elemento:x.text,Deriva_de:x.objectiveId||'',Conecta_con:x.resultId||'',Estado:x.confirmed?(x.objectiveId?'COHERENTE':'INCONSISTENCIA LÓGICA'):'REQUIERE AJUSTE'});for(const x of schedule())r.push({Tipo:'Cronograma',ID:x.id,Elemento:x.activityText||x.activityId,Deriva_de:x.activityId||'',Conecta_con:(x.dependencyIds||[]).join(','),Estado:x.confirmed?'COHERENTE':'REQUIERE AJUSTE'});
