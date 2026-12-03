@@ -327,7 +327,7 @@ function indicatorFieldGuide(source,type,family,context={},current={}){
    targetExample=qty?qty+' acciones realizadas o 100 % de cumplimiento, según la unidad elegida.':(percent?'100 % de ejecución de la actividad programada, si el compromiso es completar todo lo previsto.':'Define el valor que representa el cumplimiento total de la actividad.');
  }
  return {
-  formula:{meaning:'Explica la operación o regla que convierte los datos en el valor del indicador.',write:'Escribe la operación con palabras o números. Debe quedar claro qué se divide, resta, suma o compara.',example:formulaExample},
+  formula:{meaning:'Explica la operación o regla que convierte los datos en el valor del indicador.',write:'Escribe la operación con palabras o números. Debe quedar claro qué se divide, resta, suma o compara. Si el denominador es cero o no existe una observación comparable, registra el resultado como no evaluable; evita asignar cero al resultado.',example:formulaExample},
   unidad:{meaning:'Es la forma en que se expresa el resultado del indicador.',write:'Debe coincidir con la fórmula. Si la fórmula multiplica por 100, normalmente la unidad será %. Si cuenta personas, será personas; si cuenta talleres, talleres.',example:unitExample},
   lineaBase:{meaning:'Es el valor inicial del indicador antes de ejecutar el proyecto.',write:'Usa un dato real del punto de partida. Si aún no existe, deja [POR VERIFICAR].',example:baselineExample},
   meta:{meaning:'Es el valor que el proyecto se compromete a alcanzar para ese mismo indicador.',write:'Debe estar expresada en la misma unidad del indicador y ser verificable.',example:targetExample},
@@ -380,6 +380,7 @@ function indicatorDimensionalIssues(x){
  const percentFormula=/(?:×|\*|x)\s*100\b|^porcentaje de\b/.test(formula);
  const countFormula=/^(?:conteo|numero|cantidad|total) de\b/.test(formula)&&!percentFormula&&!formula.includes('/');
  const percentValue=v=>/\d\s*%|\bpor ciento\b/.test(v);
+ if(present(formula)&&/(?:\/|÷)\s*0(?:[.,]0+)?(?=\s*(?:\)|×|\*|x|$))/.test(formula))issues.push('La fórmula contiene un denominador igual a cero; el indicador no es calculable.');
  if(present(formula)&&/^(?:%|porcentaje|conteo|numero|cantidad|n\/a)$/.test(formula))issues.push('La fórmula o criterio es insuficiente: explica cómo se obtiene el dato.');
  if(present(unit)&&countName&&percentUnit)issues.push('El nombre mide una cantidad y la unidad expresa porcentaje.');
  if(present(unit)&&percentName&&!percentUnit)issues.push('El nombre expresa porcentaje y la unidad registrada es '+x.unidad+'.');
