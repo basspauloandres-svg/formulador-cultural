@@ -550,6 +550,18 @@ function indicatorBatchHtml(x){
  if(!values.length)return '<p>No hay datos de cálculo que podamos completar con seguridad. Usa las ayudas por campo.</p>';
  return '<div class="indicator-batch-preview">'+values.map(v=>'<p><strong>'+esc(v.label)+':</strong> '+esc(v.value)+'</p>').join('')+'<p>Estas son propuestas de cálculo, no datos comprobados de ejecución.</p><button type="button" data-ind-apply-batch="'+esc(x.id)+'">Aceptar estas propuestas</button></div>';
 }
+function updateIndicatorTechnicalField(x,k,value){
+ if(String(x[k]??'').trim()===String(value??'').trim())return false;
+ const before=x[k];x[k]=value;
+ const material=['formula','unidad','lineaBase','meta'].includes(k);
+ if(material&&x.confirmed&&String(before??'').trim()&&!/^\s*\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b/i.test(String(before))){
+  x.technicalChangeHistory=[...(x.technicalChangeHistory||[]),{field:k,before,after:value,at:new Date().toISOString(),previouslyConfirmed:true}];
+  x.confirmed=false;x.definitionStatus='PENDIENTE';
+ }
+ x.verificationStatus='POR_VERIFICAR';
+ x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';
+ return true;
+}
 function bindS12(s){
  document.querySelectorAll('[data-ind-ai]').forEach(b=>b.onclick=async()=>{
  const x=s.items.find(i=>i.id===b.dataset.indAi),status=$('#indicatorAIStatus'),project=window.fcLocalProjectId?.(),snapshot=JSON.stringify(read('S12'));
@@ -570,19 +582,19 @@ function bindS12(s){
  });
 
  document.querySelectorAll('[data-ind-preview-batch]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indPreviewBatch);if(!x)return;x.showBatchPreview=!x.showBatchPreview;write('S12',s);renderS12()});
- document.querySelectorAll('[data-ind-apply-batch]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indApplyBatch);if(!x)return;const values=indicatorBatchValues(x);if(!values.length)return;for(const v of values){x[v.k]=v.value;x.provenanceDetails={...(x.provenanceDetails||{}),[v.k]:{source:'propuesta_operativa_aceptada',acceptedAt:new Date().toISOString(),value:v.value}}}x.showBatchPreview=false;x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';write('S12',s);renderS12()});
+ document.querySelectorAll('[data-ind-apply-batch]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indApplyBatch);if(!x)return;const values=indicatorBatchValues(x);if(!values.length)return;for(const v of values){updateIndicatorTechnicalField(x,v.k,v.value);x.provenanceDetails={...(x.provenanceDetails||{}),[v.k]:{source:'propuesta_operativa_aceptada',acceptedAt:new Date().toISOString(),value:v.value}}}x.showBatchPreview=false;x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';write('S12',s);renderS12()});
 
- document.querySelectorAll('[data-accept-schedule]').forEach(b=>b.onclick=()=>{const [id,k]=b.dataset.acceptSchedule.split(':');const x=s.items.find(i=>i.id===id);const rec=x?.scheduleReconciliation?.fields?.[k];if(!x||!rec?.value)return;x[k]=rec.value;x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';x.provenanceDetails={...(x.provenanceDetails||{}),[k]:{source:'S13',acceptedAt:new Date().toISOString(),value:rec.value}};write('S12',s);renderS12()});
+ document.querySelectorAll('[data-accept-schedule]').forEach(b=>b.onclick=()=>{const [id,k]=b.dataset.acceptSchedule.split(':');const x=s.items.find(i=>i.id===id);const rec=x?.scheduleReconciliation?.fields?.[k];if(!x||!rec?.value)return;updateIndicatorTechnicalField(x,k,rec.value);x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';x.provenanceDetails={...(x.provenanceDetails||{}),[k]:{source:'S13',acceptedAt:new Date().toISOString(),value:rec.value}};write('S12',s);renderS12()});
  document.querySelectorAll('[data-open-indicator-completion]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.openIndicatorCompletion);if(!x)return;x.showCompletionHelp=!x.showCompletionHelp;write('S12',s);renderS12()});
- document.querySelectorAll('[data-ind-assist]').forEach(b=>b.onclick=()=>{const [id,k,...rest]=b.dataset.indAssist.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;x[k]=rest.join(':');x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';write('S12',s);renderS12()});
- document.querySelectorAll('[data-ind-keep-pending]').forEach(b=>b.onclick=()=>{const [id,k]=b.dataset.indKeepPending.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;x[k]='[POR VERIFICAR]';x.technicalStatus='PENDIENTE';x.verificationStatus='POR_VERIFICAR';write('S12',s);renderS12()});
+ document.querySelectorAll('[data-ind-assist]').forEach(b=>b.onclick=()=>{const [id,k,...rest]=b.dataset.indAssist.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;updateIndicatorTechnicalField(x,k,rest.join(':'));x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';write('S12',s);renderS12()});
+ document.querySelectorAll('[data-ind-keep-pending]').forEach(b=>b.onclick=()=>{const [id,k]=b.dataset.indKeepPending.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;updateIndicatorTechnicalField(x,k,'[POR VERIFICAR]');x.technicalStatus='PENDIENTE';x.verificationStatus='POR_VERIFICAR';write('S12',s);renderS12()});
  document.querySelectorAll('[data-ind-help]').forEach(b=>b.onclick=()=>{const x=s.items.find(i=>i.id===b.dataset.indHelp);if(!x)return;x.showHelp=!x.showHelp;write('S12',s);renderS12()});
  document.querySelectorAll('[data-use-indicator]').forEach(b=>b.onclick=()=>{const [id,idx]=b.dataset.useIndicator.split(':');const x=s.items.find(i=>i.id===id);if(!x)return;const g=indicatorHelp(x),v=(g.suggestions||[])[Number(idx)];if(v){reviseIndicatorDefinition(x,v);x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE';x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';x.verificationStatus='POR_VERIFICAR';x.showHelp=false;write('S12',s);renderS12()}});
  document.querySelectorAll('[data-ind-field]').forEach(el=>{
   el.oninput=()=>{
    const [id,k]=el.dataset.indField.split(':'),x=s.items.find(i=>i.id===id);
    if(!x)return;
-   if(k==='indicator')reviseIndicatorDefinition(x,el.value.trim()||'[POR VERIFICAR]');else x[k]=el.value.trim()||'[POR VERIFICAR]';
+   if(k==='indicator')reviseIndicatorDefinition(x,el.value.trim()||'[POR VERIFICAR]');else updateIndicatorTechnicalField(x,k,el.value.trim()||'[POR VERIFICAR]');
    if(k==='indicator'){x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE'}
    const quality=indicatorQuality(x);
    x.technicalStatus=quality.ok?'COMPLETA':'PENDIENTE';
@@ -593,9 +605,9 @@ function bindS12(s){
    status.classList.toggle('ok',quality.ok);
    status.classList.toggle('pending',!quality.ok);
    status.textContent=quality.ok?'Ficha técnica completa ✓':'Ficha técnica: '+quality.issues.length+' aspecto(s) por revisar';
-   if(k==='indicator'){
+   if(!x.confirmed){
     const definition=$('#completionS12 .indicator-definition-status');
-    definition.classList.replace('ok','pending');
+    definition.classList.remove('ok');definition.classList.add('pending');
     definition.textContent='Indicador pendiente de aprobación';
     $('#completionS12 .indicator-approved-action').hidden=true;
     $('#completionS12 [data-ind-reopen]').hidden=true;
