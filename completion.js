@@ -448,7 +448,7 @@ function indicatorHelp(x){
  const context=indicatorProjectContext(x);
  return window.fcWriting?.indicatorGuidance?window.fcWriting.indicatorGuidance(x.linkedText||x.activityText||'',x.linkedType||'Actividad',x.indicatorFamily,context):{level:'Indicador',purpose:'Define una medida verificable.',question:'¿Qué vamos a medir?',formulaHint:'Explica cómo se obtiene el dato.',unitHint:'Define una unidad.',suggestions:[x.indicator],formulaExamples:[],context}
 }
-function indicatorQuality(x){return window.fcWriting?.indicatorQuality?window.fcWriting.indicatorQuality(x):{ok:false,issues:['Completa los datos del indicador.']}}
+function indicatorQuality(x){const q=window.fcWriting?.indicatorQuality?window.fcWriting.indicatorQuality(x):{ok:false,issues:['Completa los datos del indicador.']};const conflicts=Object.keys(x.scheduleConflicts||{});return conflicts.length?{ok:false,issues:[...q.issues,...conflicts.map(k=>'Revisa '+k+': el dato aceptado del cronograma cambió o dejó de estar confirmado.')]}:q}
 function indicatorMissingFields(x){
  const miss=v=>!String(v??'').trim()||/^\s*\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b/i.test(String(v||''));
  const defs=[
@@ -485,9 +485,22 @@ function reconcileIndicatorsFromSchedule(s=ensureS12()){
  for(const x of s.items||[]){
   const rec=scheduleReconciliationForIndicator(x),fields=rec.fields;
   const prevJson=JSON.stringify(x.scheduleReconciliation?.fields||{}),nextJson=JSON.stringify(fields);
-  if(prevJson!==nextJson){x.scheduleReconciliation=rec;changed=true;count++}
+  let modified=false;
+  if(prevJson!==nextJson){x.scheduleReconciliation=rec;modified=true}
+  const conflicts={};
+  for(const k of ['responsable','plazo','periodicidad']){
+   const p=x.provenanceDetails?.[k];
+   if(p?.source!=='S13'||String(x[k]??'').trim()!==String(p.value??'').trim())continue;
+   const suggested=fields[k]?.value;
+   if(!suggested||String(suggested).trim()!==String(x[k]??'').trim())conflicts[k]={accepted:x[k],current:suggested||null,reason:suggested?'changed':'unavailable'};
+  }
+  if(JSON.stringify(x.scheduleConflicts||{})!==JSON.stringify(conflicts)){
+   x.scheduleConflicts=conflicts;modified=true;
+   if(Object.keys(conflicts).length)x.verificationStatus='REQUIERE_REVISIÓN';
+  }
+  if(modified){x.technicalStatus=indicatorQuality(x).ok?'COMPLETA':'PENDIENTE';changed=true;count++}
  }
- if(changed)write('S12',s);
+ if(changed){write('S12',s);sync('S12')}
  return {count,changed}
 }
 function indicatorResolutionHint(k,x){
@@ -593,6 +606,8 @@ function indicatorBatchHtml(x){
 function updateIndicatorTechnicalField(x,k,value){
  if(String(x[k]??'').trim()===String(value??'').trim())return false;
  const before=x[k];x[k]=value;
+ if(x.provenanceDetails?.[k]?.source==='S13'){x.provenanceDetails={...x.provenanceDetails,[k]:{source:'edicion_usuario',before,value,at:new Date().toISOString()}}}
+ if(x.scheduleConflicts?.[k]){x.scheduleConflicts={...x.scheduleConflicts};delete x.scheduleConflicts[k]}
  const material=['formula','unidad','lineaBase','meta'].includes(k);
  if(material&&x.confirmed&&String(before??'').trim()&&!/^\s*\[POR\s+(VERIFICAR|REVISAR|DEFINIR)\b/i.test(String(before))){
   x.technicalChangeHistory=[...(x.technicalChangeHistory||[]),{field:k,before,after:value,at:new Date().toISOString(),previouslyConfirmed:true}];
