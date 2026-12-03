@@ -729,6 +729,17 @@ def _indicator_technical_rows(indicators: list[dict[str, Any]]) -> list[list[Any
     ] for x in indicators]
 
 
+def _review_recommendations(p):
+    result = ["Orientaciones derivadas de controles internos; requieren revisión humana y no constituyen una evaluación externa."]
+    for row in _coherence_rows(p["coherence"]):
+        result.append("Revisar el control " + str(row[1]) + " (estado registrado: " + str(row[2]) + "). Diagnóstico: " + str(row[3]))
+    for issue in p["integrity_issues"]:
+        result.append("Verificar la relación registrada en " + str(issue.get("section", "")) + ": " + str(issue.get("kind", "")) + ". Referencia: " + str(issue.get("reference", "")))
+    if not _coherence_rows(p["coherence"]):
+        result.append("Completar la revisión de coherencia; evidencia insuficiente para emitir recomendaciones específicas.")
+    return result
+
+
 def generate_docx(payload: dict[str, Any]) -> bytes:
     p = normalized_payload(payload)
     doc = Document()
@@ -736,6 +747,25 @@ def generate_docx(payload: dict[str, Any]) -> bytes:
     _add_docx_footer(doc)
     _add_docx_page_number(doc.sections[0])
     _docx_cover(doc, p)
+
+    if payload.get("document_kind") == "methodological_annex":
+        doc.add_heading("Anexo de revisión metodológica y recomendaciones", level=1)
+        doc.add_heading("1. Estado de la formulación", level=1)
+        _docx_body_paragraph(doc, p["document_status"])
+        sections = [
+            ("2. Coherencia y trazabilidad", lambda: _docx_coherence_section(doc, p["coherence"])),
+            ("3. Advertencias de integridad", lambda: _docx_table(doc, ["Sección", "Tipo", "ID", "Referencia"], [[i.get("section"),i.get("kind"),i.get("id"),i.get("reference")] for i in p["integrity_issues"]]) if p["integrity_issues"] else _docx_body_paragraph(doc, "No se detectaron relaciones huérfanas.")),
+            ("4. Alternativas históricas", lambda: _docx_table(doc, ["ID", "Descripción", "Estado"], [[i.get("id"),i.get("text") or i.get("title"), "; ".join(filter(None, [str(i.get("historicalOrigin") or "Histórico"), str(i.get("archiveReason") or ""), str(i.get("archivedAt") or ""), "Origen: "+", ".join(map(str, i.get("sourceIds") or [])) if i.get("sourceIds") else "", "Nota: "+str(i.get("note")) if i.get("note") else ""]))] for i in p["historical_alternatives"]]) if p["historical_alternatives"] else _docx_body_paragraph(doc, "Sin alternativas históricas.")),
+        ]
+        for title, builder in sections:
+            doc.add_heading(title, level=1)
+            builder()
+        doc.add_heading("5. Recomendaciones para la revisión", level=1)
+        for line in _review_recommendations(p):
+            _docx_body_paragraph(doc, line)
+        out = BytesIO()
+        doc.save(out)
+        return out.getvalue()
 
     with TemporaryDirectory() as td:
         td = Path(td)
@@ -785,10 +815,7 @@ def generate_docx(payload: dict[str, Any]) -> bytes:
                 _docx_resource_entries(doc, p["budget"])
             )),
             ("14. Riesgos y respuestas", lambda: _docx_table(doc, ["Origen", "Riesgo", "Probabilidad", "Impacto", "Nivel", "Prevención", "Contingencia", "Responsable"], [[_risk_origin(r), r.get("event"), r.get("probability"), r.get("impact"), r.get("riskLevel"), r.get("preventiveResponse"), r.get("contingencyResponse"), r.get("owner")] for r in p["risks"]])),
-            ("15. Coherencia y trazabilidad", lambda: _docx_coherence_section(doc, p["coherence"])),
-            ("16. Fuentes y anexos", lambda: _docx_source_entries(doc, p["sources"])),
-            ("17. Advertencias de integridad", lambda: _docx_table(doc, ["Sección", "Tipo", "ID", "Referencia"], [[i.get("section"),i.get("kind"),i.get("id"),i.get("reference")] for i in p["integrity_issues"]]) if p["integrity_issues"] else _docx_body_paragraph(doc, "No se detectaron relaciones huérfanas.")),
-            ("18. Alternativas históricas", lambda: _docx_table(doc, ["ID", "Descripción", "Estado"], [[i.get("id"),i.get("text") or i.get("title"), "; ".join(filter(None, [str(i.get("historicalOrigin") or "Histórico"), str(i.get("archiveReason") or ""), str(i.get("archivedAt") or ""), "Origen: "+", ".join(map(str, i.get("sourceIds") or [])) if i.get("sourceIds") else "", "Nota: "+str(i.get("note")) if i.get("note") else ""]))] for i in p["historical_alternatives"]]) if p["historical_alternatives"] else _docx_body_paragraph(doc, "Sin alternativas históricas.")),
+            ("15. Fuentes y anexos", lambda: _docx_source_entries(doc, p["sources"])),
         ]
 
         for title, builder in sections:
@@ -967,6 +994,31 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
     doc.addPageTemplates([PageTemplate(id="main", frames=frame, onPage=on_page)])
     story = []
 
+    if payload.get("document_kind") == "methodological_annex":
+        def add_h1(text): story.append(Paragraph(xml_escape(text), styles["FC_H1"]))
+        def add_body(text): story.append(Paragraph(xml_escape(clean(text)), styles["FC_Body"]))
+        add_h1("Anexo de revisión metodológica y recomendaciones")
+        add_body(p["title"])
+        add_h1("1. Estado de la formulación")
+        add_body(p["document_status"])
+        add_h1("2. Coherencia y trazabilidad"); _pdf_coherence_section(story, p["coherence"], styles)
+        add_h1("3. Advertencias de integridad")
+        if p["integrity_issues"]:
+            story.append(_pdf_table(["Sección", "Tipo", "ID", "Referencia"], [[i.get("section"),i.get("kind"),i.get("id"),i.get("reference")] for i in p["integrity_issues"]], [22*mm, 49*mm, 38*mm, 56*mm]))
+        else:
+            add_body("No se detectaron relaciones huérfanas.")
+        add_h1("4. Alternativas históricas")
+        if p["historical_alternatives"]:
+            story.append(_pdf_table(["ID", "Descripción", "Estado"], [[i.get("id"),i.get("text") or i.get("title"), "; ".join(filter(None, [str(i.get("historicalOrigin") or "Histórico"), str(i.get("archiveReason") or ""), str(i.get("archivedAt") or ""), "Origen: "+", ".join(map(str, i.get("sourceIds") or [])) if i.get("sourceIds") else "", "Nota: "+str(i.get("note")) if i.get("note") else ""]))] for i in p["historical_alternatives"]], [24*mm, 99*mm, 42*mm]))
+        else:
+            add_body("Sin alternativas históricas.")
+
+        add_h1("5. Recomendaciones para la revisión")
+        for line in _review_recommendations(p):
+            add_body(line)
+        doc.build(story)
+        return out.getvalue()
+
     with TemporaryDirectory() as td:
         td = Path(td)
         figs = {
@@ -1042,18 +1094,7 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
         _pdf_resource_entries(story, p["budget"], styles)
         add_h1("14. Riesgos y respuestas")
         story.append(_pdf_table(["Origen","Riesgo","Prob.","Impacto","Nivel","Prevención","Contingencia","Responsable"], [[_risk_origin(r),r.get("event"),r.get("probability"),r.get("impact"),r.get("riskLevel"),r.get("preventiveResponse"),r.get("contingencyResponse"),r.get("owner")] for r in p["risks"]], [18*mm,34*mm,14*mm,14*mm,14*mm,30*mm,30*mm,20*mm]))
-        add_h1("15. Coherencia y trazabilidad"); _pdf_coherence_section(story, p["coherence"], styles)
-        add_h1("16. Fuentes y anexos"); _pdf_source_entries(story, p["sources"], styles)
-        add_h1("17. Advertencias de integridad")
-        if p["integrity_issues"]:
-            story.append(_pdf_table(["Sección", "Tipo", "ID", "Referencia"], [[i.get("section"),i.get("kind"),i.get("id"),i.get("reference")] for i in p["integrity_issues"]], [22*mm, 49*mm, 38*mm, 56*mm]))
-        else:
-            add_body("No se detectaron relaciones huérfanas.")
-        add_h1("18. Alternativas históricas")
-        if p["historical_alternatives"]:
-            story.append(_pdf_table(["ID", "Descripción", "Estado"], [[i.get("id"),i.get("text") or i.get("title"), "; ".join(filter(None, [str(i.get("historicalOrigin") or "Histórico"), str(i.get("archiveReason") or ""), str(i.get("archivedAt") or ""), "Origen: "+", ".join(map(str, i.get("sourceIds") or [])) if i.get("sourceIds") else "", "Nota: "+str(i.get("note")) if i.get("note") else ""]))] for i in p["historical_alternatives"]], [24*mm, 99*mm, 42*mm]))
-        else:
-            add_body("Sin alternativas históricas.")
+        add_h1("15. Fuentes y anexos"); _pdf_source_entries(story, p["sources"], styles)
 
         doc.build(story)
     return out.getvalue()
