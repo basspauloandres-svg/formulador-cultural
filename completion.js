@@ -562,6 +562,9 @@ function bindS12(s){
  const p=await response.json();if(!response.ok)throw Error(typeof p.detail==='string'?p.detail:'Asistencia no disponible.');
  if(!b.isConnected||window.fcLocalProjectId?.()!==project||JSON.stringify(read('S12'))!==snapshot)throw Error('El proyecto cambió. No se modificaron tus datos.');
  if(genericIndicator(p.indicator)||!p.unit||!p.verification)throw Error('Propuesta incompleta.');
+ const preview='Propuesta de IA (requiere revisión):\n\nIndicador: '+p.indicator+'\nUnidad: '+p.unit+'\nMedio de verificación: '+p.verification+'\n\n¿Deseas incorporar estos tres campos como borrador?';
+ if(!window.confirm(preview)){status.textContent='Propuesta descartada. Tus datos permanecen intactos.';return}
+ if(!b.isConnected||window.fcLocalProjectId?.()!==project||JSON.stringify(read('S12'))!==snapshot)throw Error('El proyecto cambió. No se modificaron tus datos.');
  reviseIndicatorDefinition(x,p.indicator);x.unidad=p.unit;x.medioVerificacion=p.verification;x.selected=true;x.dismissed=false;x.confirmed=false;x.definitionStatus='PENDIENTE';x.verificationStatus='POR_VERIFICAR';x.provenanceDetails={...(x.provenanceDetails||{}),indicator:{source:'MODEL_PROPOSAL_UNVERIFIED'},unidad:{source:'MODEL_PROPOSAL_UNVERIFIED'},medioVerificacion:{source:'MODEL_PROPOSAL_UNVERIFIED'}};write('S12',s);renderS12();
  }catch(e){status.textContent=e.message}finally{b.disabled=false}
  });
