@@ -358,6 +358,27 @@ def _docx_table(doc: Document, headers: list[str], body: list[list[Any]], widths
     doc.add_paragraph()
 
 
+def _indicator_review_rows(item: dict[str, Any]) -> list[tuple[str, str]]:
+    """Report declared review state without replacing the original indicator values."""
+    result = []
+    if isinstance(item.get("confirmed"), bool):
+        result.append(("Estado de la definición", "Aprobada" if item["confirmed"] else "Pendiente"))
+    conflicts = item.get("scheduleConflicts")
+    conflicts = conflicts if isinstance(conflicts, dict) else {}
+    status = item.get("technicalStatus")
+    if conflicts or status == "PENDIENTE":
+        result.append(("Estado técnico", "Requiere revisión"))
+    elif status == "COMPLETA":
+        result.append(("Estado técnico", "Completa según revisión declarada"))
+    for key, label in (("responsable", "Responsable"), ("plazo", "Plazo"), ("periodicidad", "Periodicidad")):
+        conflict = conflicts.get(key)
+        if isinstance(conflict, dict):
+            accepted = clean(conflict.get("accepted"))
+            current = clean(conflict.get("current")) if conflict.get("current") is not None else "Sin dato confirmado"
+            result.append(("Observación metodológica", f"{label}: dato aceptado en S12: {accepted}; cronograma S13: {current}. Requiere revisión."))
+    return result
+
+
 def _docx_indicator_cards(doc: Document, indicators: list[dict[str, Any]]) -> None:
     fields = [
         ("Indicador", "indicator"),
@@ -382,12 +403,10 @@ def _docx_indicator_cards(doc: Document, indicators: list[dict[str, Any]]) -> No
         table = doc.add_table(rows=0, cols=2)
         table.style = "Table Grid"
         table.alignment = WD_TABLE_ALIGNMENT.CENTER
-        for label, key in fields:
+        values = [(label, item.get(key) or item.get("activityText") if key == "linkedText" else item.get(key)) for label, key in fields]
+        for label, value in values + _indicator_review_rows(item):
             row = table.add_row().cells
             row[0].text = label
-            value = item.get(key)
-            if key == "linkedText" and not value:
-                value = item.get("activityText")
             row[1].text = clean(value)
             _shade_cell(row[0], "FFFFFF")
             for cell in row:
@@ -965,6 +984,7 @@ def _pdf_indicator_cards(story: list[Any], indicators: list[dict[str, Any]], sty
             if key == "linkedText" and not value:
                 value = item.get("activityText")
             body.append([label, value])
+        body.extend([label, value] for label, value in _indicator_review_rows(item))
         story.append(_pdf_table(["Campo", "Información"], body, [40 * mm, 125 * mm]))
         story.append(Spacer(1, 4 * mm))
 
