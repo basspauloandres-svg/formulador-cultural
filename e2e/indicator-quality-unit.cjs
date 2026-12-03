@@ -76,3 +76,30 @@ for(const [source,type,fragment,unit] of contextualCases){
  assert.equal(writing.indicatorDimensionalIssues(x).length,0);
 }
 console.log('S12 contextual proposals: 3 cases PASS');
+
+for(const [formula,expected] of [
+ ['(Talleres realizados / 0) × 100',true],
+ ['(Talleres realizados / 0.00) × 100',true],
+ ['(Talleres realizados / 10) × 100',false],
+ ['(Talleres realizados / talleres previstos) × 100',false],
+ ['(Talleres realizados / 0,5) × 100',false]
+]){
+ const issues=writing.indicatorDimensionalIssues({indicator:'Porcentaje de talleres realizados',unidad:'%',formula});
+ assert.equal(issues.some(x=>x.includes('denominador igual a cero')),expected);
+}
+const measurementCases=[
+ ['Número de talleres','Conteo de talleres','talleres','30 talleres','CONTEO',false],
+ ['Porcentaje de familias con mejora','(Familias con mejora / familias valoradas) × 100','%','120 %','PROPORCION',true],
+ ['Incremento porcentual de participantes','(Final − inicial) / inicial × 100','%','150 %','VARIACION_RELATIVA',false],
+ ['Variación del número de participantes','Final − inicial','personas','20 personas','VARIACION_ABSOLUTA',false],
+ ['Promedio de asistentes por taller','Asistencias / talleres','personas por taller','15','PROMEDIO',false],
+ ['Puntaje de calidad según rúbrica','Valoración con rúbrica','puntos','4','VALORACION',false],
+ ['Porcentaje de talleres realizados respecto de los programados','Realizados / programados × 100','%','120 %','PROPORCION',false],
+ ['Nivel de logro','Criterio acordado','nivel','alto','INDETERMINADO',false]
+];
+for(const [indicator,formula,unidad,meta,kind,bad] of measurementCases){
+ const x={indicator,formula,unidad,meta};
+ assert.equal(writing.indicatorMeasurementType(x),kind);
+ assert.equal(!!writing.indicatorDimensionalIssues(x).length,bad);
+}
+console.log('S12 mathematical validity and measurement classification: 13 cases PASS');
