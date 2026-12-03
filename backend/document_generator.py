@@ -26,7 +26,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Inches, Pt, RGBColor
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
-from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.pagesizes import letter, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import (
@@ -79,7 +79,7 @@ def rows(value: Any) -> list[dict[str, Any]]:
 
 def _risk_origin(risk: dict[str, Any]) -> str:
     kind = clean(risk.get("linkedObjectType"))
-    reference = clean(risk.get("linkedObjectText") or risk.get("linkedText"))
+    reference = clean(risk.get("linkedObjectText") or risk.get("linkedText") or risk.get("sourceText"))
     return kind if reference == POR_VERIFICAR else f"{kind} · {reference}"
 
 
@@ -834,39 +834,39 @@ class _NumberedCanvasMixin:
 def _pdf_styles():
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(
-        name="FC_Title", parent=styles["Title"], fontName="Helvetica-Bold",
-        fontSize=22, leading=26, alignment=TA_CENTER, textColor=colors.HexColor("#000000"),
+        name="FC_Title", parent=styles["Title"], fontName="Times-Bold",
+        fontSize=16, leading=24, alignment=TA_CENTER, textColor=colors.HexColor("#000000"),
         spaceAfter=12
     ))
     styles.add(ParagraphStyle(
-        name="FC_H1", parent=styles["Heading1"], fontName="Helvetica-Bold",
-        fontSize=15, leading=18, textColor=colors.HexColor("#000000"),
+        name="FC_H1", parent=styles["Heading1"], fontName="Times-Bold",
+        fontSize=12, leading=18, textColor=colors.HexColor("#000000"),
         spaceBefore=10, spaceAfter=7
     ))
     styles.add(ParagraphStyle(
-        name="FC_H2", parent=styles["Heading2"], fontName="Helvetica-Bold",
-        fontSize=11, leading=14, textColor=colors.HexColor("#000000"),
+        name="FC_H2", parent=styles["Heading2"], fontName="Times-Bold",
+        fontSize=12, leading=18, textColor=colors.HexColor("#000000"),
         spaceBefore=8, spaceAfter=5
     ))
     styles.add(ParagraphStyle(
-        name="FC_Body", parent=styles["BodyText"], fontName="Helvetica",
-        fontSize=9.5, leading=14.2, alignment=TA_LEFT, spaceAfter=7
+        name="FC_Body", parent=styles["BodyText"], fontName="Times-Roman",
+        fontSize=12, leading=18, alignment=TA_LEFT, spaceAfter=7
     ))
     styles.add(ParagraphStyle(
-        name="FC_Table", parent=styles["BodyText"], fontName="Helvetica",
-        fontSize=7.2, leading=9.2, alignment=TA_LEFT, spaceAfter=0
+        name="FC_Table", parent=styles["BodyText"], fontName="Times-Roman",
+        fontSize=10, leading=12, alignment=TA_LEFT, spaceAfter=0
     ))
     styles.add(ParagraphStyle(
-        name="FC_TableHead", parent=styles["BodyText"], fontName="Helvetica-Bold",
-        fontSize=7.2, leading=9.2, alignment=TA_LEFT, textColor=colors.HexColor("#000000"), spaceAfter=0
+        name="FC_TableHead", parent=styles["BodyText"], fontName="Times-Bold",
+        fontSize=10, leading=12, alignment=TA_LEFT, textColor=colors.HexColor("#000000"), spaceAfter=0
     ))
     styles.add(ParagraphStyle(
-        name="FC_Record", parent=styles["BodyText"], fontName="Helvetica",
-        fontSize=8.8, leading=12.0, leftIndent=12, firstLineIndent=-12, spaceAfter=7
+        name="FC_Record", parent=styles["BodyText"], fontName="Times-Roman",
+        fontSize=10, leading=15, leftIndent=12, firstLineIndent=-12, spaceAfter=7
     ))
     styles.add(ParagraphStyle(
-        name="FC_Small", parent=styles["BodyText"], fontName="Helvetica",
-        fontSize=7.8, leading=10, textColor=colors.HexColor("#000000")
+        name="FC_Small", parent=styles["BodyText"], fontName="Times-Roman",
+        fontSize=10, leading=12, textColor=colors.HexColor("#000000")
     ))
     return styles
 
@@ -878,6 +878,8 @@ def _pdf_table(headers: list[str], body: list[list[Any]], widths=None):
     data = [[Paragraph(xml_escape(clean(h)), head_style) for h in headers]]
     for row in body:
         data.append([Paragraph(xml_escape(clean(v)), cell_style) for v in row])
+    if widths and sum(widths) > letter[0] - 50.8 * mm - 12:
+        widths = [w * (letter[0] - 50.8 * mm - 12) / sum(widths) for w in widths]
     table = Table(data, colWidths=widths, repeatRows=1, hAlign="CENTER", splitByRow=1)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#FFFFFF")),
@@ -979,15 +981,15 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
 
     def on_page(canvas, doc):
         canvas.saveState()
-        canvas.setFont("Helvetica", 7.5)
+        canvas.setFont("Times-Roman", 7.5)
         canvas.setFillColor(colors.HexColor("#000000"))
         footer = f"{DOC_FOOTER} · Página {doc.page}"
-        canvas.drawCentredString(A4[0] / 2, 10 * mm, footer)
+        canvas.drawCentredString(letter[0] / 2, 10 * mm, footer)
         canvas.restoreState()
 
     doc = BaseDocTemplate(
-        out, pagesize=A4,
-        rightMargin=16 * mm, leftMargin=16 * mm, topMargin=18 * mm, bottomMargin=18 * mm,
+        out, pagesize=letter,
+        rightMargin=25.4 * mm, leftMargin=25.4 * mm, topMargin=25.4 * mm, bottomMargin=25.4 * mm,
         title=p["title"], author="Paulo Olarte"
     )
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="normal")
@@ -1045,7 +1047,7 @@ def generate_pdf(payload: dict[str, Any]) -> bytes:
             if path and path.exists():
                 img = Image(str(path), width=width_mm * mm)
                 ratio = img.imageHeight / max(1, img.imageWidth)
-                img.drawWidth = min(width_mm * mm, 205 * mm / ratio)
+                img.drawWidth = min(width_mm * mm, doc.width - 12, 190 * mm / ratio)
                 img.drawHeight = img.drawWidth * ratio
                 block = [img]
                 if caption:
