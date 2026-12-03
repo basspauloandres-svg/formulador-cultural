@@ -215,6 +215,16 @@ function ensureS12(){
        }else items.push(fresh)
      })
    }
+   // Preserve user-defined measurements when their source still exists, even if a template family disappears.
+   for(const prev of old.filter(o=>!used.has(o))){
+     const type=prev.linkedType||'Actividad',link=prev.linkedId||prev.activityId||prev.resultId||prev.objectiveId;
+     const source=src.find(v=>v.type===type&&v.source.id===link);
+     if(!source||prev.stale||(!prev.confirmed&&prev.selected===false))continue;
+     const text=source.source.text||source.source.activityText||source.source.objectiveText||'';
+     const changed=editorialSource(prev.linkedText)!==editorialSource(text);
+     used.add(prev);
+     items.push({...prev,linkedType:type,linkedId:link,linkedText:text,activityText:type==='Actividad'?text:prev.activityText,confirmed:changed?false:!!prev.confirmed,verificationStatus:changed?'REQUIERE_REVISIÓN':prev.verificationStatus,stale:false});
+   }
    const removed=old.filter(o=>!used.has(o)).map(o=>({...o,confirmed:false,stale:true,status:'desactualizado',verificationStatus:'REQUIERE_REVISIÓN'}));
    items.forEach(normalizeIndicatorState);
    s={...s,sourceSignature:sig,items,staleItems:[...(s.staleItems||[]),...removed],updatedAt:null};write('S12',s)
