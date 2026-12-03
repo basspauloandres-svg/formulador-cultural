@@ -36,3 +36,28 @@ for(const [before,after,expected] of [['10','30',false],['[POR VERIFICAR]','30',
  const x={...base,meta:before,confirmed:true};update(x,'meta',after);assert.equal(x.confirmed,expected);
 }
 console.log('S12: 8 quality cases, 2 assistance cases, 2 template checks, 4 approval transitions PASS');
+
+const document={querySelector:()=>null,createElement:()=>({}),head:{appendChild(){}},body:{}};
+class MutationObserver{observe(){}}
+let inds=[{...base,id:'i1',linkedId:'a1',confirmed:true}];
+let budgets=[{id:'b1',activityId:'a1',confirmed:true,unit:'Taller',quantity:30,frequency:15,description:'Propios'}];
+window.fcGetProjectSnapshot=()=>({sections:{S04:{}},derived:{indicators:inds,activities:[{id:'a1',confirmed:true,text:'Realizar talleres'}],budget:budgets,budget_state:{activityStatus:{a1:'cost'}}}});
+vm.runInNewContext(fs.readFileSync(path.join(root,'coherence_engine.js'),'utf8'),{window,document,MutationObserver});
+const status=label=>window.fcGetCoherenceReport().checks.find(x=>x.label===label).status;
+const dim='Compatibilidad dimensional de indicadores',technical='Fichas técnicas de indicadores',equivalent='Metas de indicadores equivalentes',potential='Metas potencialmente divergentes',resource='Metas y cantidades de recursos comparables';
+assert.equal(status(dim),'COHERENTE');
+inds=[{...inds[0],formula:'%'}];
+assert.equal(status(dim),'REQUIERE AJUSTE');
+assert.equal(status(technical),'COHERENTE CON DATOS PENDIENTES');
+assert.equal(window.fcGetTraceabilityRows().find(x=>x.ID==='i1').Estado,'REQUIERE AJUSTE');
+inds=[{...base,id:'i1',linkedId:'a1',confirmed:true},{...base,id:'i2',linkedId:'a1',confirmed:true,meta:'10 talleres'}];
+assert.equal(status(equivalent),'REQUIERE AJUSTE');
+inds[1].formula='Conteo de talleres con asistencia';
+assert.equal(status(potential),'REQUIERE AJUSTE');
+inds=inds.slice(0,1);
+assert.equal(status(resource),'REQUIERE AJUSTE');
+budgets[0].frequency=1;assert.equal(status(resource),'COHERENTE');
+budgets[0].unit='refrigerios';assert.equal(status(resource),'AÚN NO EVALUABLE');
+budgets[0].unit='Taller';budgets[0].confirmed=false;assert.equal(status(resource),'AÚN NO EVALUABLE');
+delete window.fcWriting;assert.equal(status(dim),'AÚN NO EVALUABLE');
+console.log('S12-S16: 11 logical integration assertions PASS');
